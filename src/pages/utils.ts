@@ -1,3 +1,4 @@
+import { COMPANIES_SOURCE_ID } from '../core/companies'
 import type { Job, Settings } from '../core/types'
 import { locale, resolveLocale, setLocale, t } from '../i18n'
 
@@ -18,6 +19,7 @@ export function ago(iso: string | null): string {
 
 export function sourceNames(j: Job, settings: Settings): string {
     return j.sourceIds
+        .filter((id) => id !== COMPANIES_SOURCE_ID) // named by its site instead (platformLabel)
         .map((id) => settings.sources.find((s) => s.id === id)?.name.split(' · ')[0] ?? id)
         .filter((v, i, a) => a.indexOf(v) === i)
         .join(', ')
@@ -46,8 +48,12 @@ export function platformsOf(j: Job, settings: Settings): Platform[] {
     return PLATFORMS.filter((p) => hosts.has(p.host)).map((p) => p.id)
 }
 
-/** Sites jobs are saved from by hand (the popup), named for the job's meta line */
+/** Sites jobs are saved from by hand (the popup), or come from as company jobs, named for the job's meta line */
 const SITE_LABELS: Record<string, string> = {
+    'jobs.lever.co': 'Lever',
+    'job-boards.greenhouse.io': 'Greenhouse',
+    'boards.greenhouse.io': 'Greenhouse',
+    'jobs.ashbyhq.com': 'Ashby',
     'linkedin.com': 'LinkedIn',
     'work.ua': 'Work.ua',
     'robota.ua': 'Robota.ua',

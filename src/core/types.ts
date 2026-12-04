@@ -47,6 +47,24 @@ export interface Settings {
     telegram: { enabled: boolean; botToken: string; chatId: string }
     /** Interface language; 'auto' follows the browser (see i18n resolveLocale) */
     locale: 'auto' | 'uk' | 'en'
+    /** Jobs from companies' own career sites (core/companies.ts): the built-in list less `off`, plus `added` */
+    companies: {
+        enabled: boolean
+        /** companyKey of built-in companies the user switched off */
+        off: string[]
+        /** Companies the user added by a link to one of their jobs */
+        added: Company[]
+    }
+}
+
+export type Ats = 'lever' | 'greenhouse' | 'ashby'
+
+export interface Company {
+    ats: Ats
+    /** The company's board id in its ATS: jobs.lever.co/<slug>, job-boards.greenhouse.io/<slug>, jobs.ashbyhq.com/<slug> */
+    slug: string
+    /** As DOU writes it where the company is there too, so its jobs join their DOU copies (see dedupeKey) */
+    name: string
 }
 
 export type JobStatus = 'new' | 'seen' | 'saved' | 'applied' | 'hidden'

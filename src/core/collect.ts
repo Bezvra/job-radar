@@ -4,7 +4,8 @@ import type { Job, JobStatus, RawItem, Settings, Source } from './types'
 import { parseRss } from './rss'
 import { normalize, dedupeKey, type Normalized, postingKey } from './normalize'
 import { belowMinSalary, findSalary } from './salary'
-import { scoreJob } from './scoring'
+import { type ScoreResult, scoreJob } from './scoring'
+import { type Company, COMPANIES_SOURCE_ID, companyJobs, DEV_TITLE } from './companies'
 import { joinStages, setStatus } from './stages'
 
 /** How long jobs are kept in storage; also the upper bound for `Settings.maxAgeDays` */
@@ -24,9 +25,15 @@ function addAlternate(job: Job, url: string) {
     job.alternates = [...(job.alternates ?? []), url]
 }
 
-/** Published (or, without a feed date, first seen) within the last `maxAgeDays` days. */
+/**
+ * Published (or, without a feed date, first seen) within the last `maxAgeDays` days. A company's board lists only open
+ * jobs, however long ago they were posted, so a job from there counts from when it was first seen if that's later
+ */
 export function isFresh(job: Job, maxAgeDays: number, now = new Date()): boolean {
-    const at = new Date(job.publishedAt ?? job.firstSeen).getTime()
+    const published = new Date(job.publishedAt ?? job.firstSeen).getTime()
+    const at = job.sourceIds.includes(COMPANIES_SOURCE_ID)
+        ? Math.max(published, new Date(job.firstSeen).getTime())
+        : published
     return now.getTime() - at <= maxAgeDays * 86_400_000
 }
 
@@ -48,8 +55,10 @@ export function findJob(jobs: Record<string, Job>, url: string): Job | undefined
 }
 
 /** The feed item's own title and text, hashed (FNV-1a): whether the site changed the job since it was last seen */
-function feedHash(item: RawItem): string {
-    const text = `${item.title}\n${item.description}`
+const feedHash = (item: RawItem) => textHash(item.title, item.description)
+
+function textHash(title: string, description: string): string {
+    const text = `${title}\n${description}`
     let hash = 0x811c9dc5
     for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
     return (hash >>> 0).toString(36)
@@ -100,8 +109,51 @@ export function mergeFeed(
     sourceId: string,
     settings: Settings,
     now = new Date(),
-): { added: Job[]; changed: Job[]; count: number } {
-    const items = parseRss(xml).map((raw) => ({ ...normalize(raw), hash: feedHash(raw) }))
+): Merged {
+    return mergeItems(
+        jobs,
+        parseRss(xml).map((raw) => ({ ...normalize(raw), hash: feedHash(raw) })),
+        sourceId,
+        settings,
+        now,
+    )
+}
+
+interface Merged {
+    added: Job[]
+    changed: Job[]
+    count: number
+}
+
+/**
+ * A company's open jobs from its board (see core/companies.ts), merged like a feed's under the companies' source. Its
+ * hash is of the job as the board gives it (shaped by companyJobs). Only new jobs that fit are added: a developer's
+ * title (DEV_TITLE), a tech the user wants, and a score that keeps them out of «Сховані». A board lists every opening
+ * (sales, design, finance), and those would bury the hidden tab
+ */
+export function mergeCompany(
+    jobs: Record<string, Job>,
+    company: Company,
+    data: unknown,
+    settings: Settings,
+    now = new Date(),
+): Merged {
+    const items = companyJobs(company, data).map((it) => ({ ...it, hash: textHash(it.title, it.description) }))
+    const fits = (it: Normalized, r: ScoreResult) =>
+        r.stack && r.score >= settings.hideBelow && DEV_TITLE.test(it.title)
+    return mergeItems(jobs, items, COMPANIES_SOURCE_ID, settings, now, fits)
+}
+
+/** Feed or board items into the store: dedup by posting, then by title and company; new ones scored and added */
+function mergeItems(
+    jobs: Record<string, Job>,
+    items: (Normalized & { hash: string })[],
+    sourceId: string,
+    settings: Settings,
+    now: Date,
+    /** Whether a new item is worth adding (every one by default; existing jobs are always kept up to date) */
+    fits: (it: Normalized, scored: ScoreResult) => boolean = () => true,
+): Merged {
     const byKey = new Map(Object.values(jobs).map((j) => [dedupeKey(j.title, j.company), j]))
     const byPosting = new Map(Object.values(jobs).flatMap((j) => postingKeys(j).map((k) => [k, j] as const)))
     const added: Job[] = []
@@ -122,7 +174,9 @@ export function mergeFeed(
             }
             continue
         }
-        const { score, reasons, neutral } = scoreJob(it.title, it.description, settings.rules, settings)
+        const scored = scoreJob(it.title, it.description, settings.rules, settings)
+        if (!fits(it, scored)) continue
+        const { score, reasons, neutral } = scored
         const job: Job = {
             ...it,
             sourceIds: [sourceId],
@@ -245,7 +299,8 @@ export function resetJobs(jobs: Record<string, Job>): void {
 /** Drop old jobs and jobs from removed sources, but never ones the user saved or applied to. */
 export function prune(jobs: Record<string, Job>, sources: Source[], now = new Date()): void {
     const cutoff = now.getTime() - MAX_AGE_DAYS * 86_400_000
-    const ids = new Set(sources.map((s) => s.id))
+    // The companies count as a source whether on or off: switching them off is a pause, as with a disabled feed
+    const ids = new Set([...sources.map((s) => s.id), COMPANIES_SOURCE_ID])
     for (const [id, j] of Object.entries(jobs)) {
         if (j.status === 'saved' || j.status === 'applied') continue
         if (new Date(j.firstSeen).getTime() < cutoff) delete jobs[id]

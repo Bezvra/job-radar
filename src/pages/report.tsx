@@ -3,6 +3,7 @@ import { REPO_URL } from '../core/feedback'
 import { openIssue } from './feedback'
 import { useState } from 'preact/hooks'
 import { isOpenToApply } from '../core/collect'
+import { COMPANIES_SOURCE_ID } from '../core/companies'
 import { STAGES, stageOf } from '../core/stages'
 import type { Job, JobStatus, Settings, Stage } from '../core/types'
 import { getJobs, getLastRun, getPaused, getSettings } from '../services/storage'
@@ -56,9 +57,17 @@ function remembered<T extends string>(key: string, options: readonly T[]): [() =
     return [load, save]
 }
 
-const [loadPlatform, savePlatform] = remembered<Platform | 'all'>('report.platform', [
+/** Where a job came from, for the switch: a site, or a company's own career site (core/companies.ts) */
+type Site = Platform | 'companies' | 'all'
+
+const fromSite = (j: Job, site: Site, settings: Settings) =>
+    site === 'all' ||
+    (site === 'companies' ? j.sourceIds.includes(COMPANIES_SOURCE_ID) : platformsOf(j, settings).includes(site))
+
+const [loadPlatform, savePlatform] = remembered<Site>('report.platform', [
     'all',
     ...PLATFORMS.map((p) => p.id),
+    'companies',
 ])
 const [loadSort, saveSort] = remembered<Sort>('report.sort', ['newest', 'score'])
 
@@ -89,8 +98,18 @@ function App() {
     applyLocale(settings)
 
     // The platform narrows everything below, tab counts included
-    const all = Object.values(jobs).filter((j) => platform === 'all' || platformsOf(j, settings).includes(platform))
-    const choosePlatform = (p: Platform | 'all') => {
+    // «Компанії» only once there's something to show: the company sites are on, or their jobs are still here
+    const sites: { id: Site; label: string; title?: string }[] = [
+        { id: 'all', label: t.report.all },
+        ...PLATFORMS,
+        ...(settings.companies.enabled || Object.values(jobs).some((j) => j.sourceIds.includes(COMPANIES_SOURCE_ID))
+            ? [{ id: 'companies' as const, label: t.report.companies, title: t.report.companiesTitle }]
+            : []),
+    ]
+    // A remembered «Компанії» with no button left (switched off, their jobs gone) shows everything
+    const site = sites.some((s) => s.id === platform) ? platform : 'all'
+    const all = Object.values(jobs).filter((j) => fromSite(j, site, settings))
+    const choosePlatform = (p: Site) => {
         setPlatform(p)
         savePlatform(p)
     }
@@ -182,7 +201,7 @@ function App() {
                     ))}
                 </div>
             )}
-            {!settings.sources.some((s) => s.enabled) && (
+            {!settings.sources.some((s) => s.enabled) && !settings.companies.enabled && (
                 <div class="notice">
                     {t.report.noSources(
                         (s) => (
@@ -215,8 +234,13 @@ function App() {
                     onInput={(e) => setQuery(e.currentTarget.value)}
                 />
                 <div class="segmented" role="group" aria-label={t.report.platform}>
-                    {[{ id: 'all' as const, label: t.report.all }, ...PLATFORMS].map((p) => (
-                        <button key={p.id} aria-pressed={p.id === platform} onClick={() => choosePlatform(p.id)}>
+                    {sites.map((p) => (
+                        <button
+                            key={p.id}
+                            title={p.title}
+                            aria-pressed={p.id === site}
+                            onClick={() => choosePlatform(p.id)}
+                        >
                             {p.label}
                         </button>
                     ))}

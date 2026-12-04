@@ -1,3 +1,4 @@
+import { followedCompanies } from './companies'
 import type { Job, Settings } from './types'
 
 interface Run {
@@ -55,6 +56,11 @@ export function diagnostics(d: DiagnosticsInput): string {
         '',
         `Sources (${s.sources.filter((x) => x.enabled).length} enabled of ${s.sources.length}):`,
         ...s.sources.map((x) => `  ${x.enabled ? '+' : '-'} ${x.name}: ${x.url}${x.fetchPages ? ' [pages]' : ''}`),
+        `Company sites: ${
+            s.companies.enabled
+                ? `on, ${followedCompanies(s).length} followed (${s.companies.off.length} off, ${s.companies.added.length} added)`
+                : 'off'
+        }`,
         '',
         d.lastRun
             ? `Last run: ${d.lastRun.at} (${ago(d.lastRun.at)}), ${d.lastRun.newRelevant} new relevant`

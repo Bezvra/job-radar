@@ -1,6 +1,6 @@
 # IT Job Radar — Privacy Policy
 
-_Last updated: 29 October 2026_
+_Last updated: 5 December 2026_
 
 IT Job Radar is a browser extension that collects job listings from Djinni and DOU, scores them against your profile and shows them in a report. It has no server of its own and no analytics: the developer receives no data from it.
 
@@ -15,6 +15,7 @@ Removing the extension deletes all of it. The Backup button on the settings page
 ## What the extension sends, and where
 
 -   **djinni.co and jobs.dou.ua.** On a schedule (every few hours, as set in the settings), the extension downloads the RSS feeds you chose and, for some Djinni jobs, the job page to read the company name and whether the job is remote. When you paste a search address in the setup wizard, the feed is downloaded once to count its jobs. These are plain requests without cookies: the sites don't learn who you are, and nothing about you or your CV is included.
+-   **api.lever.co, boards-api.greenhouse.io and api.ashbyhq.com**, only if you turn on «Company career sites» on the Sources tab (Chrome asks for this access then). With each refresh the extension downloads the public list of open jobs of each company on its list from the job board service the company uses (Lever, Greenhouse or Ashby): one request per company, without cookies, carrying nothing about you.
 -   **api.telegram.org**, only if you connect a Telegram bot. The extension sends new matching jobs (title, company, salary, score and link) to your own bot with the token you provided, reads the bot's updates once to find your chat id, and, while the browser is open, keeps reading them for presses of the buttons under each job (only presses from your own chat are acted on).
 
 Nothing is sent to any other address.
@@ -31,6 +32,7 @@ When you click the extension's icon, it reads the page open in that tab (the job
 -   `notifications`: tell you about new matching jobs (can be turned off).
 -   `activeTab` and `scripting`: read the job in your current tab when you click the icon.
 -   Access to `djinni.co`, `jobs.dou.ua` and `api.telegram.org`: download the feeds and job pages, and send jobs to your Telegram bot.
+-   Optional access to `api.lever.co`, `boards-api.greenhouse.io` and `api.ashbyhq.com`, asked for only when you turn on «Company career sites»: download those companies' lists of open jobs.
 
 ## Contact
 
@@ -44,6 +46,6 @@ IT Job Radar — розширення для браузера, яке збира
 
 **На вашому пристрої:** CV (PDF) читається в браузері, використовується один раз для підказок і не зберігається та нікуди не надсилається. Налаштування (правила, джерела, місто, формати, мінімальна зарплата, мова, токен Telegram-бота) і знайдені вакансії зберігаються лише в локальному сховищі розширення в цьому профілі браузера. Видалення розширення видаляє все.
 
-**Що надсилається:** запити без cookies до djinni.co і jobs.dou.ua за розкладом (RSS-фіди та сторінки вакансій Djinni, щоб дізнатися компанію), і — лише якщо ви підключили бота — нові відповідні вакансії до вашого Telegram-бота через api.telegram.org. Більше нікуди.
+**Що надсилається:** запити без cookies до djinni.co і jobs.dou.ua за розкладом (RSS-фіди та сторінки вакансій Djinni, щоб дізнатися компанію); лише якщо ви ввімкнули «Сайти компаній», запити без cookies до api.lever.co, boards-api.greenhouse.io та api.ashbyhq.com за відкритими вакансіями компаній зі списку (браузер спитає дозвіл); і — лише якщо ви підключили бота — нові відповідні вакансії до вашого Telegram-бота через api.telegram.org. Більше нікуди.
 
 **Сторінка у вкладці:** після кліку на іконку розширення читає відкриту сторінку вакансії, щоб її оцінити, без запитів до цього сайту. Результат зберігається, лише якщо ви натиснете «Зберегти» або «Подав».

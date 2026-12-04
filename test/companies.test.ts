@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { isFresh, mergeCompany, mergeFeed, prune } from '../src/core/collect'
+import {
+    COMPANIES,
+    COMPANIES_SOURCE_ID,
+    companyApiUrl,
+    companyFromUrl,
+    companyJobs,
+    companyKey,
+    followedCompanies,
+    openToUkraine,
+} from '../src/core/companies'
+import { withRemote } from '../src/core/jobPage'
+import type { Company, Job } from '../src/core/types'
+import { NOW, SETTINGS } from './fixtures'
+
+// What the three boards answer, cut to the fields read (shapes checked against the live APIs in December 2026)
+const LEVER = [
+    {
+        text: 'Senior Frontend Developer (React)',
+        hostedUrl: 'https://jobs.lever.co/kyivstar/720e532c-94d4-4fad-9fca-d93a6dc6b177',
+        categories: { location: 'Kyiv', allLocations: ['Kyiv', 'Lviv'] },
+        workplaceType: 'remote',
+        createdAt: Date.parse('2026-10-26T10:00:00Z'),
+        descriptionPlain: 'We build a super app.',
+        lists: [{ text: 'Requirements', content: '<li>React, TypeScript</li><li>5+ years</li>' }],
+        additionalPlain: 'Diia.City',
+    },
+    {
+        text: 'Accountant',
+        hostedUrl: 'https://jobs.lever.co/kyivstar/1',
+        categories: { location: 'Hanoi', allLocations: ['Hanoi'] },
+        workplaceType: 'onsite',
+        createdAt: Date.parse('2026-10-26T10:00:00Z'),
+        descriptionPlain: 'Ledgers',
+    },
+]
+const GREENHOUSE = {
+    jobs: [
+        {
+            title: 'Senior React Engineer',
+            absolute_url: 'https://careers.n-ix.com/jobs/4989904101?gh_jid=4989904101',
+            location: { name: 'Europe; Ukraine' },
+            first_published: '2026-10-25T11:09:50-04:00',
+            content: '&lt;p&gt;React &amp;amp; TypeScript, &lt;strong&gt;Next.js&lt;/strong&gt;&lt;/p&gt;',
+        },
+        {
+            title: 'Senior React Engineer (US)',
+            absolute_url: 'https://careers.n-ix.com/jobs/2',
+            location: { name: 'Remote - United States' },
+            content: 'React',
+        },
+    ],
+}
+const ASHBY = {
+    jobs: [
+        {
+            title: 'Senior Frontend Engineer',
+            jobUrl: 'https://jobs.ashbyhq.com/preply/c6510778',
+            location: 'Barcelona',
+            secondaryLocations: [{ location: 'Kyiv, Ukraine' }],
+            isRemote: false,
+            workplaceType: 'Hybrid',
+            publishedAt: '2026-10-26T16:24:00.618+00:00',
+            descriptionPlain: 'React and TypeScript',
+            isListed: true,
+            compensation: { scrapeableCompensationSalarySummary: '$5,000 – $7,000 per month' },
+        },
+        { title: 'Unlisted', jobUrl: 'https://jobs.ashbyhq.com/preply/x', location: 'Kyiv', isListed: false },
+    ],
+}
+
+const company = (ats: Company['ats'], slug: string, name: string): Company => ({ ats, slug, name })
+
+test('companies: each board becomes feed-like jobs, only those open to Ukraine', () => {
+    const [lever] = companyJobs(company('lever', 'kyivstar', 'Kyivstar.Tech'), LEVER)
+    assert.equal(companyJobs(company('lever', 'kyivstar', 'Kyivstar.Tech'), LEVER).length, 1, 'not Hanoi')
+    assert.equal(lever.title, 'Senior Frontend Developer (React)')
+    assert.equal(lever.company, 'Kyivstar.Tech', 'the list’s name, as DOU writes it')
+    assert.equal(lever.publishedAt, '2026-10-26T10:00:00.000Z')
+    assert.match(lever.description, /^Location: Kyiv; Lviv\n/)
+    assert.match(lever.description, /Requirements\nReact, TypeScript\n5\+ years/)
+    assert.ok(lever.description.endsWith(withRemote('')), 'the board’s remote flag, as the page check gives it')
+
+    const gh = companyJobs(company('greenhouse', 'nix', 'N-iX'), GREENHOUSE)
+    assert.deepEqual(
+        gh.map((j) => j.url),
+        ['https://careers.n-ix.com/jobs/4989904101'],
+        'no query in the URL (its id); a remote job for the US only is left out',
+    )
+    assert.match(gh[0].description, /React & TypeScript, Next\.js/, 'Greenhouse escapes its HTML once more')
+
+    const [ashby, ...rest] = companyJobs(company('ashby', 'preply', 'Preply'), ASHBY)
+    assert.equal(rest.length, 0, 'an unlisted job stays out')
+    assert.match(ashby.description, /^\$5,000 – \$7,000 per month\nLocation: Barcelona; Kyiv, Ukraine · Hybrid\n/)
+    assert.equal(
+        companyJobs(company('ashby', 'x', 'X'), { nope: 1 }).length,
+        0,
+        'an odd answer is no jobs, not a crash',
+    )
+})
+
+test('companies: open to Ukraine means a Ukrainian place or a remote area that takes it', () => {
+    for (const ok of ['Kyiv', 'Lviv, Ukraine', 'Remote - Ukraine', 'Europe', 'Home based - EMEA', 'Anywhere'])
+        assert.ok(openToUkraine(ok), ok)
+    for (const no of ['Remote', 'Remote - United States', 'San Francisco, CA', 'Warsaw, Poland', 'Odense'])
+        assert.equal(openToUkraine(no), false, no)
+})
+
+test('companies: a link to a job names its board; the list and the switches decide which are asked', () => {
+    assert.deepEqual(companyFromUrl('https://jobs.lever.co/kyivstar/720e532c?lever-source=x'), {
+        ats: 'lever',
+        slug: 'kyivstar',
+        name: 'Kyivstar',
+    })
+    assert.equal(companyFromUrl('https://job-boards.greenhouse.io/justanswer/jobs/7945365002')?.slug, 'justanswer')
+    assert.equal(
+        companyFromUrl('https://boards.greenhouse.io/embed/job_app?for=altamiratechnologies&token=1')?.slug,
+        'altamiratechnologies',
+    )
+    assert.equal(companyFromUrl('https://jobs.ashbyhq.com/ruby-labs/abc')?.name, 'Ruby Labs')
+    assert.equal(companyFromUrl('https://job-boards.eu.greenhouse.io/delasport/jobs/1'), null, 'another API host')
+    assert.equal(companyFromUrl('https://djinni.co/jobs/1-x/'), null)
+    assert.equal(companyApiUrl(COMPANIES[0]), 'https://api.lever.co/v0/postings/kyivstar?mode=json')
+
+    const added = company('ashby', 'acme', 'Acme')
+    const companies = { enabled: true, off: [companyKey(COMPANIES[0])], added: [added] }
+    const followed = followedCompanies({ companies })
+    assert.equal(followed.length, COMPANIES.length)
+    assert.ok(!followed.includes(COMPANIES[0]) && followed.includes(added))
+    assert.deepEqual(followedCompanies({ companies: { ...companies, enabled: false } }), [])
+    assert.equal(new Set(COMPANIES.map(companyKey)).size, COMPANIES.length, 'no company listed twice')
+})
+
+test('companies: only developer jobs in the user’s stack that pass the filters are added; a DOU copy joins them', () => {
+    const jobs: Record<string, Job> = {}
+    const nix = company('greenhouse', 'nix', 'N-iX')
+    const board = {
+        jobs: [
+            GREENHOUSE.jobs[0],
+            {
+                ...GREENHOUSE.jobs[0],
+                title: 'Accountant',
+                absolute_url: 'https://careers.n-ix.com/jobs/3',
+                content: '',
+            },
+            // Senior, remote and naming React: scored well, yet not a developer's job
+            {
+                ...GREENHOUSE.jobs[0],
+                title: 'Senior Product Designer (Remote)',
+                absolute_url: 'https://careers.n-ix.com/jobs/4',
+                content: 'You will work with our React and TypeScript developers',
+            },
+        ],
+    }
+    const { added, count } = mergeCompany(jobs, nix, board, SETTINGS, NOW)
+    assert.equal(count, 3)
+    assert.deepEqual(
+        added.map((j) => j.title),
+        ['Senior React Engineer'],
+        'an accountant’s or a designer’s job would only fill «Сховані»',
+    )
+    assert.deepEqual(added[0].sourceIds, [COMPANIES_SOURCE_ID])
+
+    // The same job on DOU («Role в Company, place»): one job with both links
+    const dou =
+        '<rss><channel><item><title>Senior React Engineer в N-iX, віддалено</title>' +
+        '<link>https://jobs.dou.ua/companies/n-ix/vacancies/1/</link><description>React</description></item></channel></rss>'
+    assert.deepEqual(mergeFeed(jobs, dou, 'dou-react', SETTINGS, NOW).added, [])
+    assert.deepEqual(added[0].sourceIds, [COMPANIES_SOURCE_ID, 'dou-react'])
+    assert.deepEqual(added[0].alternates, ['https://jobs.dou.ua/companies/n-ix/vacancies/1'])
+
+    // Posted three weeks ago, but the board lists only open jobs: fresh for the days after it was first seen
+    const posted = added[0]
+    assert.ok(isFresh({ ...posted, publishedAt: '2026-10-06T00:00:00Z' }, 3, NOW))
+    assert.ok(!isFresh({ ...posted, publishedAt: '2026-10-06T00:00:00Z', sourceIds: ['dou-react'] }, 3, NOW))
+
+    // The companies count as a source even when switched off: a pause, like a disabled feed
+    prune(jobs, [], NOW)
+    assert.equal(Object.keys(jobs).length, 1)
+})

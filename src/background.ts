@@ -13,6 +13,7 @@ import {
     addPageJob,
     isRelevant,
     mergeDuplicates,
+    mergeCompany,
     mergeFeed,
     needsPageCheck,
     prune,
@@ -20,6 +21,7 @@ import {
     resetJobs,
 } from './core/collect'
 import { importJobs } from './core/backup'
+import { COMPANIES_SOURCE_ID, COMPANY_ORIGINS, companyApiUrl, followedCompanies } from './core/companies'
 import { MAX_SOURCES, MIN_INTERVAL_HOURS } from './core/defaults'
 import { parseJobPosting, withRemote } from './core/jobPage'
 import { upgradeRules } from './core/profile'
@@ -304,6 +306,46 @@ async function upgradeAndRescore(): Promise<void> {
 
 let running: Promise<RunLog> | null = null
 
+/** Between two companies' boards: three APIs made for this, still asked one at a time */
+const COMPANY_PAUSE = 500
+
+/**
+ * The followed companies' boards (core/companies.ts), one request each, merged under the companies' source; one line
+ * in the run's log for all of them, naming the ones that didn't answer. Null while the companies are off. Without the
+ * browser's permission for the three APIs (optional, asked for on the Sources tab) it says so instead of asking
+ */
+async function fetchCompanies(
+    jobs: Record<string, Job>,
+    settings: Settings,
+): Promise<{ added: string[]; changed: string[]; result: RunLog['results'][number] } | null> {
+    const companies = followedCompanies(settings)
+    if (!companies.length) return null
+    const line = { sourceId: COMPANIES_SOURCE_ID, name: t.companies.sourceName }
+    if (!(await chrome.permissions.contains({ origins: COMPANY_ORIGINS })))
+        return { added: [], changed: [], result: { ...line, ok: false, count: 0, error: t.companies.noPermission } }
+    const added: string[] = []
+    const changed: string[] = []
+    const failed: string[] = []
+    let count = 0
+    for (const company of companies) {
+        try {
+            const merged = mergeCompany(jobs, company, JSON.parse(await fetchFeed(companyApiUrl(company))), settings)
+            added.push(...merged.added.map((j) => j.id))
+            changed.push(...merged.changed.map((j) => j.id))
+            count += merged.count
+        } catch {
+            failed.push(company.name)
+        }
+        await new Promise((r) => setTimeout(r, COMPANY_PAUSE))
+    }
+    const ok = failed.length < companies.length
+    return {
+        added,
+        changed,
+        result: { ...line, ok, count, ...(failed.length && { error: t.companies.failed(failed.join(', ')) }) },
+    }
+}
+
 async function refresh(): Promise<RunLog> {
     editsDuringRefresh.length = 0
     const settings = await getSettings()
@@ -327,6 +369,12 @@ async function refresh(): Promise<RunLog> {
             log.results.push({ sourceId: src.id, name: src.name, ok: false, count: 0, error: String(e) })
         }
         await new Promise((r) => setTimeout(r, 1500)) // be polite to the sites
+    }
+    const fromCompanies = await fetchCompanies(jobs, settings)
+    if (fromCompanies) {
+        addedIds.push(...fromCompanies.added)
+        for (const id of fromCompanies.changed) changedIds.add(id)
+        log.results.push(fromCompanies.result)
     }
 
     await checkJobPages(jobs, settings)

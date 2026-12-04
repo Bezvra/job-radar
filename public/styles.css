@@ -829,13 +829,17 @@ select.stage.stage-process {
 .job.is-closed {
     opacity: 0.6;
 }
+/* The whole note, its own line breaks kept; a long one is cut at five lines (the dialog has it all) */
 .note-line {
     margin: 4px 0;
     font-size: 13px;
     cursor: pointer;
-    white-space: nowrap;
+    white-space: pre-line;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
     overflow: hidden;
-    text-overflow: ellipsis;
 }
 .stage-history {
     margin: 6px 0 0;
@@ -850,4 +854,38 @@ select.stage.stage-process {
     font: inherit;
     font-size: 14px;
     resize: vertical;
+}
+
+/* Options › Sources: company career sites */
+.companies {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 2px 12px;
+    margin: 6px 0 10px;
+}
+label.company {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--text);
+    font-size: 13px;
+}
+label.company .hint {
+    margin: 0;
+    font-size: 11px;
+}
+label.company button.link {
+    margin-left: auto;
+    padding: 0 4px;
+}
+.add-company {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+}
+.add-company input {
+    flex: 1;
+    font: inherit;
+    font-size: 13px;
 }

@@ -14,6 +14,8 @@ export interface ScoreResult {
     reasons: { label: string; weight: number }[]
     /** Dictionary techs the job mentions that didn't change the score: weight-0 rules, tooling outside the penalty */
     neutral: string[]
+    /** It mentions a tech the user wants (a positively weighted tech rule matched): their stack, not just their level */
+    stack: boolean
 }
 
 /** Settings that tune scoring beyond the rules; without them (as in tests) the extra checks are off */
@@ -127,5 +129,5 @@ export function scoreJob(title: string, description: string, rules: Rule[], opti
 
     reasons.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))
     const total = reasons.reduce((sum, r) => sum + r.weight, BASE)
-    return { score: Math.max(0, Math.min(100, total)), reasons, neutral }
+    return { score: Math.max(0, Math.min(100, total)), reasons, neutral, stack: techBonus > 0 }
 }

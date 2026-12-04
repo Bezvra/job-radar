@@ -7,6 +7,11 @@
     "homepage_url": "https://github.com/Bezvra/job-radar",
     "permissions": ["storage", "unlimitedStorage", "alarms", "notifications", "activeTab", "scripting"],
     "host_permissions": ["https://djinni.co/*", "https://jobs.dou.ua/*", "https://api.telegram.org/*"],
+    "optional_host_permissions": [
+        "https://api.lever.co/*",
+        "https://boards-api.greenhouse.io/*",
+        "https://api.ashbyhq.com/*"
+    ],
     "background": { "service_worker": "background.js", "type": "module" },
     "action": {
         "default_title": "__MSG_actionTitle__",

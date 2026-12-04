@@ -9,6 +9,7 @@ import {
     networkErrors,
     notifications,
     offline,
+    permissions,
     posted,
     reset,
     responses,
@@ -17,6 +18,7 @@ import {
     timedOut,
 } from './chrome'
 import '../src/background'
+import { COMPANIES, companyApiUrl } from '../src/core/companies'
 import { MAX_SOURCES } from '../src/core/defaults'
 import { jobKey } from '../src/services/telegram'
 import type { Job, Settings, Source } from '../src/core/types'
@@ -210,6 +212,39 @@ test('worker: a stage and a note set while a refresh runs survive it; a long sil
 
     await send({ type: 'set-note', id, note: ' ' })
     assert.equal(jobs()[id].note, undefined, 'an empty note is no note')
+})
+
+test('worker: company sites are asked one by one when on; without the permission the run says so', async () => {
+    const [kyivstar, ajax, ...rest] = COMPANIES
+    const off = rest.map((c) => `${c.ats}:${c.slug}`)
+    store.settings = settings({ sources: [], locale: 'uk', companies: { enabled: true, off, added: [] } })
+    const board = [
+        {
+            text: 'Senior React Developer',
+            hostedUrl: 'https://jobs.lever.co/kyivstar/1',
+            categories: { location: 'Kyiv' },
+            workplaceType: 'remote',
+            createdAt: Date.now(),
+            descriptionPlain: 'React, TypeScript',
+        },
+    ]
+    responses.set(companyApiUrl(kyivstar), JSON.stringify(board))
+    const run = await send({ type: 'refresh' })
+    assert.ok(fetched.includes(companyApiUrl(ajax)), 'every followed company is asked')
+    assert.ok(!fetched.includes(companyApiUrl(rest[0])), 'not one switched off')
+    const job = jobs()['https://jobs.lever.co/kyivstar/1']
+    assert.equal(job.company, 'Kyivstar.Tech')
+    assert.equal(run.newRelevant, 1, 'news like a feed’s job: notified, sent to Telegram')
+    assert.deepEqual(run.results, [
+        { sourceId: 'companies', name: 'Сайти компаній', ok: true, count: 1, error: 'не відповіли Ajax Systems' },
+    ])
+
+    permissions.granted = false
+    fetched.length = 0
+    const denied = await send({ type: 'refresh' })
+    assert.equal(fetched.length, 0, 'nothing asked without the permission')
+    assert.equal(denied.results[0].ok, false)
+    assert.ok(jobs()['https://jobs.lever.co/kyivstar/1'], 'its jobs stay')
 })
 
 test('worker: saving the settings keeps the alarm; a new interval is timed from the last run', async () => {

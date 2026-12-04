@@ -82,7 +82,7 @@ export function JobCard({ job, settings, onStatus }: Props) {
                 {applied && <StageLine job={job} />}
                 {job.note && (
                     <div class="note-line" role="button" tabIndex={0} title={t.stages.note} onClick={openDetails}>
-                        📝 {job.note.split('\n')[0]}
+                        📝 {job.note}
                     </div>
                 )}
                 <div class="actions">

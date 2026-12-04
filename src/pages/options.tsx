@@ -11,6 +11,7 @@ import { useStorage } from './hooks/useStorage'
 import { LocaleSelect } from './components/LocaleSelect'
 import { ruleProblem, type RuleRow, RulesEditor } from './components/RulesEditor'
 import { sourceProblem, type SourceRow, SourcesEditor } from './components/SourcesEditor'
+import { CompaniesEditor } from './components/CompaniesEditor'
 import { collectDiagnostics, openIssue } from './feedback'
 import { applyLocale } from './utils'
 
@@ -33,6 +34,7 @@ interface Draft {
     tgChat: string
     locale: Settings['locale']
     sources: SourceRow[]
+    companies: Settings['companies']
     rules: RuleRow[]
 }
 
@@ -51,6 +53,7 @@ const toDraft = (s: Settings): Draft => ({
     tgChat: s.telegram.chatId,
     locale: s.locale,
     sources: s.sources.map((src) => ({ ...src, key: newKey() })),
+    companies: s.companies,
     rules: s.rules.map((r) => ({
         key: newKey(),
         label: ruleLabel(r),
@@ -109,6 +112,7 @@ function fromDraft(d: Draft): Settings {
         telegram: { enabled: d.tgEnabled, botToken: d.tgToken.trim(), chatId: d.tgChat.trim() },
         locale: d.locale,
         sources,
+        companies: d.companies,
         rules,
     }
 }
@@ -390,6 +394,9 @@ function App() {
                     </div>
                     <SourcesEditor rows={draft.sources} onChange={(rows) => set('sources', rows)} newKey={newKey} />
                 </fieldset>
+            )}
+            {tab === 'sources' && (
+                <CompaniesEditor value={draft.companies} onChange={(value) => set('companies', value)} />
             )}
 
             {tab === 'filters' && (

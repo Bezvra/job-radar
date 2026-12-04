@@ -28,4 +28,5 @@ export const DEFAULT_SETTINGS: Settings = {
     notify: true,
     telegram: { enabled: false, botToken: '', chatId: '' },
     locale: 'auto',
+    companies: { enabled: false, off: [], added: [] },
 }
