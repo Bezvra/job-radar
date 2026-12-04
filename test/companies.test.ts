@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isFresh, mergeCompany, mergeFeed, prune } from '../src/core/collect'
+import { dropOffStack, mergeCompany, mergeFeed, prune } from '../src/core/collect'
 import {
     COMPANIES,
     COMPANIES_SOURCE_ID,
@@ -13,7 +13,9 @@ import {
 } from '../src/core/companies'
 import { withRemote } from '../src/core/jobPage'
 import type { Company, Job } from '../src/core/types'
-import { NOW, SETTINGS } from './fixtures'
+import { DIRECTION_PATTERNS } from '../src/core/profile'
+import { titleInStack } from '../src/core/scoring'
+import { NOW, RULES, SETTINGS } from './fixtures'
 
 // What the three boards answer, cut to the fields read (shapes checked against the live APIs in December 2026)
 const LEVER = [
@@ -145,6 +147,19 @@ test('companies: only developer jobs in the user’s stack that pass the filters
                 absolute_url: 'https://careers.n-ix.com/jobs/3',
                 content: '',
             },
+            // A fit, but posted five months ago: as stale as a feed's job would be
+            {
+                ...GREENHOUSE.jobs[0],
+                absolute_url: 'https://careers.n-ix.com/jobs/5',
+                first_published: '2026-05-27T10:00:00Z',
+            },
+            // Remote, senior, TypeScript in its text: scored high, but the title names another stack
+            {
+                ...GREENHOUSE.jobs[0],
+                title: 'Senior Backend Engineer',
+                absolute_url: 'https://careers.n-ix.com/jobs/6',
+                content: 'Node.js and TypeScript services, remote from Europe',
+            },
             // Senior, remote and naming React: scored well, yet not a developer's job
             {
                 ...GREENHOUSE.jobs[0],
@@ -155,11 +170,11 @@ test('companies: only developer jobs in the user’s stack that pass the filters
         ],
     }
     const { added, count } = mergeCompany(jobs, nix, board, SETTINGS, NOW)
-    assert.equal(count, 3)
+    assert.equal(count, 5)
     assert.deepEqual(
         added.map((j) => j.title),
         ['Senior React Engineer'],
-        'an accountant’s or a designer’s job would only fill «Сховані»',
+        'an accountant’s, a designer’s, a backend or a stale job would only fill «Сховані»',
     )
     assert.deepEqual(added[0].sourceIds, [COMPANIES_SOURCE_ID])
 
@@ -171,12 +186,31 @@ test('companies: only developer jobs in the user’s stack that pass the filters
     assert.deepEqual(added[0].sourceIds, [COMPANIES_SOURCE_ID, 'dou-react'])
     assert.deepEqual(added[0].alternates, ['https://jobs.dou.ua/companies/n-ix/vacancies/1'])
 
-    // Posted three weeks ago, but the board lists only open jobs: fresh for the days after it was first seen
-    const posted = added[0]
-    assert.ok(isFresh({ ...posted, publishedAt: '2026-10-06T00:00:00Z' }, 3, NOW))
-    assert.ok(!isFresh({ ...posted, publishedAt: '2026-10-06T00:00:00Z', sourceIds: ['dou-react'] }, 3, NOW))
+    // A company job added before the title check, off the stack: dropped, unless the user kept it
+    const backend = {
+        ...added[0],
+        id: 'b',
+        url: 'b',
+        title: 'Senior Backend Engineer',
+        sourceIds: [COMPANIES_SOURCE_ID],
+    }
+    const kept = { ...backend, id: 'k', url: 'k', status: 'saved' as const }
+    const both = { ...backend, id: 'd', url: 'd', sourceIds: [COMPANIES_SOURCE_ID, 'dou-react'] }
+    Object.assign(jobs, { b: backend, k: kept, d: both })
+    dropOffStack(jobs, SETTINGS.rules)
+    assert.deepEqual(Object.keys(jobs).sort(), [added[0].id, 'd', 'k'].sort())
+    for (const id of ['k', 'd']) delete jobs[id]
 
     // The companies count as a source even when switched off: a pause, like a disabled feed
     prune(jobs, [], NOW)
     assert.equal(Object.keys(jobs).length, 1)
+})
+
+test('companies: a title names the user’s stack by a tech they want or their direction', () => {
+    const rules = [...RULES, { pattern: DIRECTION_PATTERNS.frontend, weight: 10, label: 'Frontend', titleOnly: true }]
+    for (const title of ['Senior Frontend Engineer', 'React Developer', 'Senior Full Stack Engineer (React / Python)'])
+        assert.ok(titleInStack(title, rules, Object.values(DIRECTION_PATTERNS)), title)
+    for (const title of ['Senior Backend Engineer', 'Senior .Net Engineer', 'Software Engineer - AI Tooling'])
+        assert.ok(!titleInStack(title, rules, Object.values(DIRECTION_PATTERNS)), title)
+    assert.ok(!titleInStack('Senior Frontend Engineer', RULES), 'no direction rule, no tech in the title')
 })

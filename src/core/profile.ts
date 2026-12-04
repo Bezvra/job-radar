@@ -51,7 +51,7 @@ const LEVEL_WEIGHTS: Record<Level, Record<Level, number>> = {
     senior: { junior: -40, middle: -25, senior: 12 },
 }
 
-const DIRECTION_PATTERNS: Record<Direction, string> = {
+export const DIRECTION_PATTERNS: Record<Direction, string> = {
     frontend: 'front[- ]?end|frontend|ui engineer',
     backend: 'back[- ]?end|backend',
     mobile: 'mobile|\\bios\\b|android|react native|flutter',

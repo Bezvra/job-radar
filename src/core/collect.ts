@@ -4,7 +4,8 @@ import type { Job, JobStatus, RawItem, Settings, Source } from './types'
 import { parseRss } from './rss'
 import { normalize, dedupeKey, type Normalized, postingKey } from './normalize'
 import { belowMinSalary, findSalary } from './salary'
-import { type ScoreResult, scoreJob } from './scoring'
+import { type ScoreResult, scoreJob, titleInStack } from './scoring'
+import { DIRECTION_PATTERNS } from './profile'
 import { type Company, COMPANIES_SOURCE_ID, companyJobs, DEV_TITLE } from './companies'
 import { joinStages, setStatus } from './stages'
 
@@ -25,15 +26,9 @@ function addAlternate(job: Job, url: string) {
     job.alternates = [...(job.alternates ?? []), url]
 }
 
-/**
- * Published (or, without a feed date, first seen) within the last `maxAgeDays` days. A company's board lists only open
- * jobs, however long ago they were posted, so a job from there counts from when it was first seen if that's later
- */
+/** Published (or, without a feed date, first seen) within the last `maxAgeDays` days. */
 export function isFresh(job: Job, maxAgeDays: number, now = new Date()): boolean {
-    const published = new Date(job.publishedAt ?? job.firstSeen).getTime()
-    const at = job.sourceIds.includes(COMPANIES_SOURCE_ID)
-        ? Math.max(published, new Date(job.firstSeen).getTime())
-        : published
+    const at = new Date(job.publishedAt ?? job.firstSeen).getTime()
     return now.getTime() - at <= maxAgeDays * 86_400_000
 }
 
@@ -125,11 +120,16 @@ interface Merged {
     count: number
 }
 
+const DIRECTIONS = Object.values(DIRECTION_PATTERNS)
+
 /**
  * A company's open jobs from its board (see core/companies.ts), merged like a feed's under the companies' source. Its
  * hash is of the job as the board gives it (shaped by companyJobs). Only new jobs that fit are added: a developer's
- * title (DEV_TITLE), a tech the user wants, and a score that keeps them out of «Сховані». A board lists every opening
- * (sales, design, finance), and those would bury the hidden tab
+ * title (DEV_TITLE) naming the user's stack (titleInStack: a tech they want or their direction, as a Djinni feed's
+ * category would; a «Senior Backend Engineer» naming TypeScript in its text scored high), and a score and date that
+ * keep them out of «Сховані». A board lists every
+ * opening (sales, design, finance), some open for months, and those would bury the hidden tab; a longer `maxAgeDays`
+ * brings older ones in with the next refresh
  */
 export function mergeCompany(
     jobs: Record<string, Job>,
@@ -139,8 +139,13 @@ export function mergeCompany(
     now = new Date(),
 ): Merged {
     const items = companyJobs(company, data).map((it) => ({ ...it, hash: textHash(it.title, it.description) }))
+    const fresh = (it: Normalized) =>
+        !it.publishedAt || now.getTime() - Date.parse(it.publishedAt) <= settings.maxAgeDays * 86_400_000
     const fits = (it: Normalized, r: ScoreResult) =>
-        r.stack && r.score >= settings.hideBelow && DEV_TITLE.test(it.title)
+        r.score >= settings.hideBelow &&
+        fresh(it) &&
+        DEV_TITLE.test(it.title) &&
+        titleInStack(it.title, settings.rules, DIRECTIONS)
     return mergeItems(jobs, items, COMPANIES_SOURCE_ID, settings, now, fits)
 }
 
@@ -297,6 +302,18 @@ export function resetJobs(jobs: Record<string, Job>): void {
 }
 
 /** Drop old jobs and jobs from removed sources, but never ones the user saved or applied to. */
+/**
+ * Company jobs whose title no longer names the user's stack (see mergeCompany): added before that check, or before the
+ * rules changed. Only jobs from the companies alone, and not saved or applied; a feed's copy keeps a job
+ */
+export function dropOffStack(jobs: Record<string, Job>, rules: Settings['rules']): void {
+    for (const [id, j] of Object.entries(jobs)) {
+        if (j.status === 'saved' || j.status === 'applied') continue
+        if (j.sourceIds.some((s) => s !== COMPANIES_SOURCE_ID)) continue
+        if (!titleInStack(j.title, rules, DIRECTIONS)) delete jobs[id]
+    }
+}
+
 export function prune(jobs: Record<string, Job>, sources: Source[], now = new Date()): void {
     const cutoff = now.getTime() - MAX_AGE_DAYS * 86_400_000
     // The companies count as a source whether on or off: switching them off is a pause, as with a disabled feed

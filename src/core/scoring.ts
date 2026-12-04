@@ -14,8 +14,6 @@ export interface ScoreResult {
     reasons: { label: string; weight: number }[]
     /** Dictionary techs the job mentions that didn't change the score: weight-0 rules, tooling outside the penalty */
     neutral: string[]
-    /** It mentions a tech the user wants (a positively weighted tech rule matched): their stack, not just their level */
-    stack: boolean
 }
 
 /** Settings that tune scoring beyond the rules; without them (as in tests) the extra checks are off */
@@ -129,5 +127,18 @@ export function scoreJob(title: string, description: string, rules: Rule[], opti
 
     reasons.sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))
     const total = reasons.reduce((sum, r) => sum + r.weight, BASE)
-    return { score: Math.max(0, Math.min(100, total)), reasons, neutral, stack: techBonus > 0 }
+    return { score: Math.max(0, Math.min(100, total)), reasons, neutral }
+}
+
+/**
+ * Whether the title names the user's stack: a tech they want (a positively weighted tech rule) or one of `patterns`
+ * (the wizard's direction rule, «front-end…»). What a feed's category does on Djinni, for jobs that come without one
+ */
+export function titleInStack(title: string, rules: Rule[], patterns: string[] = []): boolean {
+    const { ruleTechs } = analyzeRules(rules)
+    return rules.some((rule, i) => {
+        if (rule.weight <= 0 || (!ruleTechs[i].length && !patterns.includes(rule.pattern))) return false
+        const unless = rule.unless ? compile(rule.unless) : null
+        return !!compile(rule.pattern)?.test(title) && !unless?.test(title)
+    })
 }

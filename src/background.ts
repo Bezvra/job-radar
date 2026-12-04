@@ -13,6 +13,7 @@ import {
     addPageJob,
     isRelevant,
     mergeDuplicates,
+    dropOffStack,
     mergeCompany,
     mergeFeed,
     needsPageCheck,
@@ -296,6 +297,7 @@ async function upgradeAndRescore(): Promise<void> {
     await writeJobs(async () => {
         const jobs = await getJobs()
         prune(jobs, settings.sources)
+        dropOffStack(jobs, settings.rules)
         mergeDuplicates(jobs)
         closeStale(jobs) // jobs applied to before stages existed start waiting now
         rescoreAll(jobs, settings)
@@ -389,6 +391,7 @@ async function refresh(): Promise<RunLog> {
         const latest = await getSettings()
         applyLocale(latest)
         prune(jobs, latest.sources)
+        dropOffStack(jobs, latest.rules)
         rescoreAll(jobs, latest)
         // Decided on the final scores: a job page can change one (Djinni's remote flag)
         relevant = addedIds
@@ -472,6 +475,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
                 applyLocale(settings) // a new language: the score reasons are made again in it
                 if (msg.reset) resetJobs(jobs)
                 prune(jobs, settings.sources) // a removed source takes its jobs with it
+                dropOffStack(jobs, settings.rules) // and new rules, the company jobs off the stack
                 rescoreAll(jobs, settings)
                 await saveJobs(jobs)
             })
