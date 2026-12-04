@@ -107,7 +107,13 @@ const REMOTE_PATTERN =
 /** A whole word, so "Chief Operating Officer" or "official" aren't an office; back-office systems and home office aren't either */
 const OFFICE_WORD = '(?<!back[- ]|front[- ]|home[- ])\\boffices?\\b|офіс|офис|on-?site'
 const HYBRID_WORD = `hybrid|гібрид|гибрид|${PART_REMOTE}`
-const OFFICE_PATTERN = `${OFFICE_WORD}|${HYBRID_WORD}`
+/**
+ * DOU adds «віддалено» to a job's location when remote work is allowed, and normalize puts that location in a
+ * «Локація:» line right under the title. So a place there without it is an office or hybrid: «Локація: Київ». A salary
+ * alone («від $2000», «$700–1250») names no place, hence a word of 4+ letters
+ */
+const DOU_ON_SITE = '^[^\\n]*\\nЛокація:(?![^\\n]*віддален)[^\\n]*[а-яіїєґ]{4}'
+const OFFICE_PATTERN = `${OFFICE_WORD}|${HYBRID_WORD}|${DOU_ON_SITE}`
 /**
  * An office or hybrid bonus counts only where the user lives: the text must name their city too (an office in Kyiv is
  * no plus for someone in Odesa). Rules compile with `i` only, so `[\\s\\S]` spans lines
@@ -158,6 +164,7 @@ function legacyLabelKey(label: string): Rule['labelKey'] {
 const PATTERN_FIXES: Record<string, string> = {
     'office|офіс|офис|on-?site': OFFICE_WORD,
     'office|офіс|офис|hybrid|гібрид|гибрид|on-?site': OFFICE_PATTERN,
+    [`${OFFICE_WORD}|${HYBRID_WORD}`]: OFFICE_PATTERN,
     [`part[- ]?time|${PART_TIME_REST}`]: PART_TIME_PATTERN,
 }
 
@@ -180,8 +187,10 @@ const fixFragments = (s: string) =>
 export function upgradeRules(rules: Rule[]): Rule[] | null {
     let changed = false
     const keyed = rules.map((r) => {
-        // Whole patterns first: their keys hold the old fragments
-        const pattern = fixFragments(PATTERN_FIXES[r.pattern] ?? r.pattern)
+        // Whole patterns first: their keys hold the old fragments. Then again, as fixing a fragment can give a pattern
+        // that was fixed later as a whole (the office-elsewhere one from before PART_REMOTE, then DOU_ON_SITE)
+        const fragmentsFixed = fixFragments(PATTERN_FIXES[r.pattern] ?? r.pattern)
+        const pattern = PATTERN_FIXES[fragmentsFixed] ?? fragmentsFixed
         const fixed = { ...r, pattern, ...(r.unless && { unless: fixFragments(r.unless) }) }
         const labelKey = r.labelKey ?? legacyLabelKey(r.label)
         if (fixed.pattern !== r.pattern || fixed.unless !== r.unless) changed = true

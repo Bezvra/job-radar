@@ -97,6 +97,24 @@ test('office or hybrid elsewhere is penalized; Staff/Principal is its own choice
         score('Senior React Developer', 'Remote or office in Lviv'),
         'a remote option means the city does not matter',
     )
+    // DOU adds «віддалено» to the location when remote is allowed, so a city alone there is an office or hybrid
+    const lis = 'Локація: Київ\nОфіційне працевлаштування. React, Redux, Vite'
+    const remoteOnly = buildRules({ ...profile, formats: { ...profile.formats, hybrid: false }, city: '' })
+    const has = (desc: string, label: string, rules_ = rules) =>
+        scoreJob('Middle Frontend Developer (React, TypeScript)', desc, rules_).reasons.some((r) => r.label === label)
+    assert.ok(has(lis, 'Офіс/гібрид не в місті Одеса'))
+    assert.ok(has(lis, 'Офіс/гібрид без віддаленки', remoteOnly))
+    assert.ok(has('Локація: від $2000, Харків\nReact', 'Офіс/гібрид без віддаленки', remoteOnly))
+    for (const desc of ['Локація: Київ, віддалено\nReact', 'Локація: $700–1250\nReact', 'Локація: від $1200\nReact'])
+        assert.ok(!has(desc, 'Офіс/гібрид без віддаленки', remoteOnly), desc)
+    assert.ok(!has('React\nЛокація: Київ', 'Офіс/гібрид без віддаленки', remoteOnly), 'only the line under the title')
+    assert.ok(!has(lis, 'Офіс/гібрид не в місті Київ', buildRules({ ...profile, city: 'Київ' })), 'the user’s city')
+    const saved = remoteOnly.map((r) =>
+        r.label === 'Офіс/гібрид без віддаленки' ? { ...r, pattern: r.pattern.split(/\|\^/)[0] } : r,
+    )
+    assert.ok(!has(lis, 'Офіс/гібрид без віддаленки', saved))
+    assert.ok(has(lis, 'Офіс/гібрид без віддаленки', upgradeRules(saved)!), 'saved rules learn it on update')
+
     assert.ok(score('Principal Frontend Engineer', 'React') < score('Tech Lead Frontend', 'React'), 'staff not chosen')
     assert.ok(
         scoreJob('Principal Frontend Engineer', 'React', buildRules({ ...profile, staff: true })).score >
