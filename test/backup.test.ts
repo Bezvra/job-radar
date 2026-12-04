@@ -31,6 +31,15 @@ test('backup: keeps the settings and only saved and applied jobs, and reads back
     assert.deepEqual(read.jobs, backup.jobs)
 })
 
+test('backup: never holds the Telegram bot token, and ignores one in an older file', () => {
+    const telegram = { enabled: true, botToken: '123:secret', chatId: '42' }
+    const backup = makeBackup({ ...SETTINGS, telegram }, {}, '0.4.18', NOW)
+    assert.ok(!JSON.stringify(backup).includes('123:secret'))
+    assert.deepEqual(backup.settings.telegram, { ...telegram, botToken: '' }, 'the chat and the switch stay')
+    const older = { format: 'it-job-radar-backup', settings: { rules: [], sources: [], telegram } }
+    assert.equal(readBackup(JSON.stringify(older))!.settings.telegram.botToken, '')
+})
+
 test('backup: rejects other files; fills missing settings and job fields', () => {
     assert.equal(readBackup('not json'), null)
     assert.equal(readBackup('{"settings": {}}'), null, 'no format mark')

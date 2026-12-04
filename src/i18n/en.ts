@@ -83,6 +83,20 @@ export const en: Messages = {
         salary: 'Salary from the job',
         underpaid: (min: number) => `Below your minimum salary ($${min}/month)`,
         chooser: 'This job is on several sites. Where to open it?',
+        changed: 'changed',
+        changedTitle: (was: string) =>
+            `The site changed this job. It was: “${was}”. Goes away when you open the job or its details`,
+        more: 'Details',
+        showFull: 'Show in full',
+    },
+    jobDialog: {
+        text: 'Description',
+        changes: (when: string) => `What changed · ${when}`,
+        titleWas: 'The title was',
+        scoreWas: (was: number, now: number) => `Score: ${was} → ${now}`,
+        sameScore: (score: number) => `The score is the same: ${score}`,
+        sameText: 'The text is the same; only the title changed.',
+        close: 'Close',
     },
     popup: {
         reading: 'Reading the page…',
@@ -161,7 +175,7 @@ export const en: Messages = {
         tgFound: (name: string, id: string) => `Found: ${name} (${id}). Click “Save”.`,
         backup: 'Backup',
         backupHint:
-            'A file with all your settings (rules, sources, Telegram) and the jobs you saved or applied to, for another computer or after reinstalling. It contains your Telegram bot token, so don’t share it.',
+            'A file with your settings (rules, sources, Telegram) and the jobs you saved or applied to, for another computer or after reinstalling. It has no Telegram bot token: enter it again on a new computer; restoring keeps the token you have set.',
         exportFile: 'Save to file',
         importFile: 'Restore from file',
         importConfirm: (jobs: number) =>

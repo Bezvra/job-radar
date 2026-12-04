@@ -40,6 +40,27 @@ function canonicalUrl(link: string): string {
     }
 }
 
+/**
+ * One posting whatever its URL says around the number: Djinni puts the title in the slug, so a renamed job comes back
+ * under a new URL (/jobs/857600-frontend-engineer-react-next-js → /jobs/857600-ai-native-frontend-engineer-…), and DOU
+ * puts the company's. Other URLs are their own key
+ */
+export function postingKey(url: string): string {
+    try {
+        const u = new URL(url)
+        const host = u.hostname.replace(/^www\./, '')
+        const number =
+            host === 'djinni.co'
+                ? u.pathname.match(/^\/jobs\/(\d+)/)?.[1]
+                : host === 'jobs.dou.ua'
+                  ? u.pathname.match(/\/vacancies\/(\d+)/)?.[1]
+                  : undefined
+        return number ? `${host}#${number}` : url
+    } catch {
+        return url
+    }
+}
+
 export function dedupeKey(title: string, company: string): string {
     const n = (s: string) =>
         s

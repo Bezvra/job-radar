@@ -1,7 +1,8 @@
+import { withRemote } from './jobPage'
 import type { PageJob } from './pageJob'
-import type { Job, JobStatus, Settings, Source } from './types'
+import type { Job, JobStatus, RawItem, Settings, Source } from './types'
 import { parseRss } from './rss'
-import { normalize, dedupeKey } from './normalize'
+import { normalize, dedupeKey, type Normalized, postingKey } from './normalize'
 import { belowMinSalary, findSalary } from './salary'
 import { scoreJob } from './scoring'
 
@@ -36,6 +37,61 @@ export const isOpenToApply = (job: Job, settings: Settings, now = new Date()) =>
 export const isRelevant = (job: Job, settings: Settings, now = new Date()) =>
     job.score >= settings.applyThreshold && isOpenToApply(job, settings, now)
 
+/** Every posting key of a job: its own URL's and its other sites' copies' */
+const postingKeys = (job: Job) => [job.url, ...(job.alternates ?? [])].map(postingKey)
+
+/** The stored job for a URL: the same URL, or the same posting under another slug (see postingKey) */
+export function findJob(jobs: Record<string, Job>, url: string): Job | undefined {
+    const key = postingKey(url)
+    return jobs[url] ?? Object.values(jobs).find((j) => postingKeys(j).includes(key))
+}
+
+/** The feed item's own title and text, hashed (FNV-1a): whether the site changed the job since it was last seen */
+function feedHash(item: RawItem): string {
+    const text = `${item.title}\n${item.description}`
+    let hash = 0x811c9dc5
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+    return (hash >>> 0).toString(36)
+}
+
+const REMOTE_TAIL = withRemote('')
+
+/** The text as the feed gave it: without the «Remote» line a job page added (see withRemote) */
+const feedText = (job: Job) =>
+    job.description.endsWith(REMOTE_TAIL) ? job.description.slice(0, -REMOTE_TAIL.length) : job.description
+
+/** Shown somewhere but «Сховані»: saved or applied, or open with a score and age that pass (see the report's tabs) */
+const shownAsOpen = (job: Job, settings: Settings, now: Date) =>
+    job.score >= settings.hideBelow && isOpenToApply(job, settings, now)
+
+/**
+ * The site changed a stored job (title or text, under the same posting number): it takes the new version, and keeps
+ * the old one as `previous`, marked `changed`. It keeps its status (an update isn't a new job), except that one hidden
+ * by hand comes back among the open ones as seen; saved or applied stay where they are.
+ * One that would still sit among the hidden is updated quietly: no mark, no history, the same status. True if marked
+ */
+export function updateJob(job: Job, it: Normalized, hash: string, settings: Settings, now = new Date()): boolean {
+    const before = { title: job.title, description: job.description }
+    const sameText = it.title === job.title && it.description === feedText(job)
+    Object.assign(job, {
+        title: it.title,
+        url: it.url,
+        // The page's remote flag still holds (it isn't fetched again)
+        description: job.description.endsWith(REMOTE_TAIL) ? withRemote(it.description) : it.description,
+        company: it.company || job.company,
+        publishedAt: it.publishedAt ?? job.publishedAt,
+        feedHash: hash,
+    })
+    const { score, reasons, neutral } = scoreJob(job.title, job.description, settings.rules, settings)
+    Object.assign(job, { score, reasons, neutral, salary: findSalary(job.title, job.description) })
+    const kept = job.status === 'saved' || job.status === 'applied'
+    if (sameText || !(kept || shownAsOpen(job, settings, now))) return false
+    job.previous = { ...before, changedAt: now.toISOString() }
+    job.changed = true
+    if (job.status === 'hidden') job.status = 'seen'
+    return true
+}
+
 /** Pure merge step: feeds' items + existing store → updated store. Testable without chrome APIs. */
 export function mergeFeed(
     jobs: Record<string, Job>,
@@ -43,16 +99,26 @@ export function mergeFeed(
     sourceId: string,
     settings: Settings,
     now = new Date(),
-): { added: Job[]; count: number } {
-    const items = parseRss(xml).map(normalize)
+): { added: Job[]; changed: Job[]; count: number } {
+    const items = parseRss(xml).map((raw) => ({ ...normalize(raw), hash: feedHash(raw) }))
     const byKey = new Map(Object.values(jobs).map((j) => [dedupeKey(j.title, j.company), j]))
+    const byPosting = new Map(Object.values(jobs).flatMap((j) => postingKeys(j).map((k) => [k, j] as const)))
     const added: Job[] = []
+    const changed: Job[] = []
 
-    for (const it of items) {
-        const existing = jobs[it.id] ?? (it.company ? byKey.get(dedupeKey(it.title, it.company)) : undefined)
+    for (const { hash, ...it } of items) {
+        const samePosting = jobs[it.id] ?? byPosting.get(postingKey(it.url))
+        const existing = samePosting ?? (it.company ? byKey.get(dedupeKey(it.title, it.company)) : undefined)
         if (existing) {
             if (!existing.sourceIds.includes(sourceId)) existing.sourceIds.push(sourceId)
             addAlternate(existing, it.url)
+            // Only this site's copy can tell whether this site changed it (not a DOU copy of a Djinni job)
+            if (samePosting && postingKey(samePosting.url) === postingKey(it.url)) {
+                // A job seen before hashes existed, or saved from the popup: this version is the one to compare with
+                if (!samePosting.feedHash) samePosting.feedHash = hash
+                else if (samePosting.feedHash !== hash && updateJob(samePosting, it, hash, settings, now))
+                    changed.push(samePosting)
+            }
             continue
         }
         const { score, reasons, neutral } = scoreJob(it.title, it.description, settings.rules, settings)
@@ -65,12 +131,14 @@ export function mergeFeed(
             neutral,
             status: 'new',
             salary: findSalary(it.title, it.description),
+            feedHash: hash,
         }
         jobs[job.id] = job
         byKey.set(dedupeKey(job.title, job.company), job)
+        byPosting.set(postingKey(job.url), job)
         added.push(job)
     }
-    return { added, count: items.length }
+    return { added, changed, count: items.length }
 }
 
 /** A job from the page open in the user's tab, scored like a feed's; it has no source, so only saved/applied ones stay */
@@ -89,36 +157,56 @@ export function pageToJob(page: PageJob, settings: Settings, status: JobStatus, 
     }
 }
 
-/** Put a job from the user's tab into the store: a new one as is, a known one (same URL) just takes the status */
+/** Put a job from the user's tab into the store: a new one as is, a known one (same posting) just takes the status */
 export function addPageJob(jobs: Record<string, Job>, job: Job): Job {
-    const known = jobs[job.id]
-    if (known) known.status = job.status
-    else jobs[job.id] = job
-    return jobs[job.id]
+    const known = findJob(jobs, job.url)
+    if (known) {
+        known.status = job.status
+        delete known.changed
+    } else jobs[job.id] = job
+    return known ?? job
 }
 
 const STATUS_RANK: Record<Job['status'], number> = { new: 0, seen: 1, hidden: 2, saved: 3, applied: 4 }
 
 /**
- * Merge copies of one job from different sites that only now share a dedupe key: a Djinni job gets its company from
- * its page after the merge, so its DOU copy was stored separately. The first seen copy stays and takes the others'
- * sources, URLs and the furthest status (applied over saved over hidden…). Returns the ids that were merged away.
+ * Merge copies of one job: from different sites that only now share a dedupe key (a Djinni job gets its company from
+ * its page after the merge, so its DOU copy was stored separately), and one posting stored twice under two slugs
+ * (see postingKey; stored before the feed merge knew it). The first seen copy stays and takes the others' sources,
+ * URLs and the furthest status (applied over saved over hidden…); of one posting's two versions, it takes the later
+ * one's text and keeps the earlier as `previous` (not marked: both were in the report). Returns the ids merged away.
  */
 export function mergeDuplicates(jobs: Record<string, Job>): string[] {
     const byKey = new Map<string, Job>()
+    const byPosting = new Map<string, Job>()
     const removed: string[] = []
     const oldestFirst = Object.values(jobs).sort((a, b) => a.firstSeen.localeCompare(b.firstSeen))
     for (const job of oldestFirst) {
-        if (!job.company) continue
-        const key = dedupeKey(job.title, job.company)
-        const kept = byKey.get(key)
+        const samePosting = postingKeys(job)
+            .map((k) => byPosting.get(k))
+            .find(Boolean)
+        const key = job.company ? dedupeKey(job.title, job.company) : ''
+        const sameKey = key ? byKey.get(key) : undefined
+        // Two postings on one site with the same title are two jobs
+        const otherSite =
+            sameKey && ![sameKey.url, ...(sameKey.alternates ?? [])].some((url) => hostOf(url) === hostOf(job.url))
+        const kept = samePosting ?? (otherSite ? sameKey : undefined)
         if (!kept) {
-            byKey.set(key, job)
+            if (key && !sameKey) byKey.set(key, job)
+            for (const k of postingKeys(job)) byPosting.set(k, job)
             continue
         }
-        if ([kept.url, ...(kept.alternates ?? [])].some((url) => hostOf(url) === hostOf(job.url))) continue
         for (const id of job.sourceIds) if (!kept.sourceIds.includes(id)) kept.sourceIds.push(id)
         for (const url of [job.url, ...(job.alternates ?? [])]) addAlternate(kept, url)
+        for (const k of postingKeys(job)) byPosting.set(k, kept)
+        if (samePosting && postingKey(kept.url) === postingKey(job.url)) {
+            const at = (j: Job) => j.publishedAt ?? j.firstSeen
+            if (at(job) > at(kept)) {
+                kept.previous = { title: kept.title, description: kept.description, changedAt: at(job) }
+                const { title, url, description, publishedAt, salary, feedHash, score, reasons, neutral } = job
+                Object.assign(kept, { title, url, description, publishedAt, salary, feedHash, score, reasons, neutral })
+            } else kept.previous ??= { title: job.title, description: job.description, changedAt: at(kept) }
+        }
         if (STATUS_RANK[job.status] > STATUS_RANK[kept.status]) kept.status = job.status
         delete jobs[job.id]
         removed.push(job.id)

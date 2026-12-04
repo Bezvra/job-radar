@@ -172,6 +172,21 @@ test('worker: a status set while a refresh runs survives its final write', async
     assert.equal(jobs()[id].status, 'saved', 'and not reverted by the refresh')
 })
 
+test('worker: any status, the same one too, takes the «changed» mark off, during a refresh as well', async () => {
+    store.settings = settings({ sources: [source('React.js')] })
+    responses.set(source('React.js').url, feed(1))
+    await send({ type: 'refresh' })
+    const [id] = Object.keys(jobs())
+    store.jobs = { [id]: { ...jobs()[id], status: 'applied', changed: true } }
+
+    const refreshing = send({ type: 'refresh' })
+    await send({ type: 'set-status', ids: [id], status: 'applied' })
+    assert.equal(jobs()[id].changed, undefined, 'off right away')
+    await refreshing
+    assert.equal(jobs()[id].changed, undefined, 'and not put back by the refresh')
+    assert.equal(jobs()[id].status, 'applied')
+})
+
 test('worker: saving the settings keeps the alarm; a new interval is timed from the last run', async () => {
     store.settings = settings()
     await send({ type: 'settings-changed' })
@@ -206,11 +221,13 @@ test('worker: the wizard’s reset drops jobs except saved and applied ones', as
     assert.deepEqual(Object.keys(jobs()).sort(), [a, b].sort())
 })
 
-test('worker: an import replaces the settings, upgrades old rules and adds the jobs', async () => {
-    store.settings = settings()
+test('worker: an import replaces the settings, upgrades old rules, keeps the bot token and adds the jobs', async () => {
+    const telegram = { enabled: true, botToken: '123:mine', chatId: '42' }
+    store.settings = settings({ telegram })
     const imported = settings({
         applyThreshold: 70,
         rules: [...RULES, { pattern: 'x', weight: -20, label: 'Англійська вище B2' }],
+        telegram: { ...telegram, botToken: '', chatId: '7' },
     })
     const job: Job = {
         id: 'https://www.linkedin.com/jobs/view/1/',
@@ -229,9 +246,27 @@ test('worker: an import replaces the settings, upgrades old rules and adds the j
 
     const saved = store.settings as Settings
     assert.equal(saved.applyThreshold, 70)
+    assert.deepEqual(saved.telegram, { enabled: true, botToken: '123:mine', chatId: '7' }, 'a backup has no token')
     assert.deepEqual(saved.rules.at(-1)!.labelKey, { id: 'languageAbove', args: ['en', 'B2'] })
     assert.equal(jobs()[job.id].status, 'saved')
     assert.ok(jobs()[job.id].score > 0, 'rescored')
+})
+
+test('worker: an update joins one posting stored under two slugs, keeping the applied status', async () => {
+    store.settings = settings({ sources: [source('React.js')] })
+    responses.set(source('React.js').url, feed(857600))
+    await send({ type: 'refresh' })
+    const [first] = Object.values(jobs())
+    // As an older version stored the renamed job: a second job under the new slug, applied to
+    const renamed = 'https://djinni.co/jobs/857600-ai-native-react'
+    store.jobs = {
+        ...jobs(),
+        [renamed]: { ...first, id: renamed, url: renamed, title: 'AI-Native React Developer', status: 'applied' },
+    }
+    listeners.installed({ reason: 'update' })
+    await new Promise((r) => setTimeout(r, 10))
+    assert.deepEqual(Object.keys(jobs()), [first.id])
+    assert.equal(jobs()[first.id].status, 'applied', 'not back in «Подавайся»')
 })
 
 test('worker: registers its alarm on install and on startup', async () => {

@@ -71,6 +71,15 @@ export interface Job {
     salary?: Salary | null
     /** The job page was already fetched to fill in missing details (Djinni RSS has no company) */
     pageChecked?: boolean
+    /**
+     * A hash of the feed item's own title and text as last seen (before normalize, so a new version of the extension
+     * doesn't make every job look changed); missing on jobs from the popup or stored before it existed
+     */
+    feedHash?: string
+    /** The title and text before the site last changed them: one version back, shown in the job's dialog */
+    previous?: { title: string; description: string; changedAt: string }
+    /** Changed on the site since the user last acted on it: marked, and first in its tab */
+    changed?: boolean
 }
 
 export interface RawItem {

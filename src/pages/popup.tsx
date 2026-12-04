@@ -1,6 +1,6 @@
 import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { isFresh, isRelevant, pageToJob } from '../core/collect'
+import { findJob, isFresh, isRelevant, pageToJob } from '../core/collect'
 import { jobFromPage, type PageJob, type PageSnapshot, selectorsFor, type SiteSelectors } from '../core/pageJob'
 import { belowMinSalary, formatSalary } from '../core/salary'
 import type { JobStatus } from '../core/types'
@@ -130,7 +130,7 @@ function App() {
     else if ('problem' in read) body = <div class="hint">{t.popup[read.problem]}</div>
     else {
         const job = pageToJob(read.page, settings, 'seen')
-        const known = jobs[job.id]
+        const known = findJob(jobs, job.url)
         const level = job.score >= settings.applyThreshold ? 'good' : job.score >= settings.hideBelow ? 'mid' : 'bad'
         const verdict = t.popup.verdict[level]
         const inReport =

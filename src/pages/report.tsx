@@ -96,20 +96,25 @@ function App() {
     const list = all
         .filter((j) => inTab(j, tab, settings))
         .filter((j) => !q || `${j.title} ${j.company} ${j.description}`.toLowerCase().includes(q))
-        .sort(SORTS[sort])
+        // Changed on the site since the user last acted on it: first, whichever the sort
+        .sort((a, b) => Number(!!b.changed) - Number(!!a.changed) || SORTS[sort](a, b))
 
     // The page re-renders via the storage listener once the write lands
     // The worker writes jobs (so a running refresh can't undo this); the card updates from the storage change
     const setStatus = (ids: string[], status: JobStatus) =>
         chrome.runtime.sendMessage({ type: 'set-status', ids, status })
 
-    // Only what is on screen (current tab and search), so jobs the user hasn't looked at keep their mark
-    const unseen = list.filter((j) => j.status === 'new')
-    const markAllSeen = () =>
-        setStatus(
-            unseen.map((j) => j.id),
-            'seen',
-        )
+    // Only what is on screen (current tab and search), so jobs the user hasn't looked at keep their mark. New ones
+    // become seen; a changed one keeps its status (saved, applied…), which takes the «changed» mark off (see set-status)
+    const unseen = list.filter((j) => j.status === 'new' || j.changed)
+    const markAllSeen = () => {
+        const byStatus = new Map<JobStatus, string[]>()
+        for (const j of unseen) {
+            const status = j.status === 'new' ? 'seen' : j.status
+            byStatus.set(status, [...(byStatus.get(status) ?? []), j.id])
+        }
+        for (const [status, ids] of byStatus) void setStatus(ids, status)
+    }
 
     const refresh = async () => {
         setRefreshing(true)

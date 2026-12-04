@@ -218,6 +218,20 @@ nav button[aria-pressed='true'] {
     font-weight: 600;
     vertical-align: 2px;
 }
+.job.is-changed {
+    border-left: 3px solid var(--mid);
+}
+.changed-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--mid);
+    color: var(--card);
+    font-size: 11px;
+    font-weight: 600;
+    vertical-align: 2px;
+}
 nav .mark-seen {
     margin-left: auto;
     border-radius: 8px;
@@ -294,6 +308,71 @@ nav .mark-seen {
     padding: 16px;
     display: grid;
     gap: 8px;
+}
+.desc[role='button'] {
+    cursor: pointer;
+}
+.desc[role='button']:hover {
+    color: var(--text);
+}
+.job-dialog {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--text);
+    padding: 0;
+    width: min(760px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+}
+.job-dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+}
+.job-dialog-body {
+    padding: 16px;
+    display: grid;
+    gap: 10px;
+}
+.job-dialog-head {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 12px;
+    align-items: start;
+}
+.job-dialog-head .meta {
+    margin-bottom: 0;
+}
+.job-dialog .segmented {
+    justify-self: start;
+}
+.job-dialog-text {
+    white-space: pre-line;
+    font-size: 14px;
+    max-height: 55vh;
+    overflow: auto;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+}
+.job-dialog-text p {
+    margin: 0 0 8px;
+}
+.diff {
+    white-space: normal;
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+.diff.same {
+    color: var(--muted);
+}
+.diff.added {
+    background: var(--good-bg);
+    color: var(--good);
+}
+.diff.removed {
+    background: var(--bad-bg);
+    color: var(--bad);
+}
+.job-dialog .actions .close {
+    margin-left: auto;
 }
 .notice a {
     color: var(--accent);
