@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import type { Job, JobStatus, Settings } from '../../core/types'
 import { t } from '../../i18n'
 import { JobDialog } from './JobDialog'
-import { JobChips, JobMeta, previousScore, scoreLevel, StatusButtons } from './JobParts'
+import { JobChips, JobMeta, previousScore, scoreLevel, StageLine, StatusButtons } from './JobParts'
 import { LinkChooser } from './LinkChooser'
 
 interface Props {
@@ -15,6 +15,7 @@ export function JobCard({ job, settings, onStatus }: Props) {
     const [choosing, setChoosing] = useState(false)
     const [details, setDetails] = useState(false)
     const urls = [job.url, ...(job.alternates ?? [])]
+    const applied = job.status === 'applied'
     const scoreWas = job.changed ? previousScore(job, settings) : undefined
     // Opening the job or its details is seeing it, and its change: the same status takes the mark off (see set-status)
     const markSeen = () => {
@@ -27,7 +28,11 @@ export function JobCard({ job, settings, onStatus }: Props) {
     }
 
     return (
-        <article class={`job${job.changed ? ' is-changed' : job.status === 'new' ? ' is-new' : ''}`}>
+        <article
+            class={`job${job.changed ? ' is-changed' : job.status === 'new' ? ' is-new' : ''}${
+                applied && job.stage === 'rejected' ? ' is-closed' : ''
+            }`}
+        >
             <div class={`score ${scoreLevel(job, settings)}`} title={t.common.score}>
                 {job.score}
             </div>
@@ -74,6 +79,12 @@ export function JobCard({ job, settings, onStatus }: Props) {
                 >
                     {job.description}
                 </div>
+                {applied && <StageLine job={job} />}
+                {job.note && (
+                    <div class="note-line" role="button" tabIndex={0} title={t.stages.note} onClick={openDetails}>
+                        📝 {job.note.split('\n')[0]}
+                    </div>
+                )}
                 <div class="actions">
                     <StatusButtons job={job} onStatus={onStatus} />
                     <button class="details" onClick={openDetails}>

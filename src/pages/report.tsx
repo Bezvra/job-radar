@@ -3,7 +3,8 @@ import { REPO_URL } from '../core/feedback'
 import { openIssue } from './feedback'
 import { useState } from 'preact/hooks'
 import { isOpenToApply } from '../core/collect'
-import type { Job, JobStatus, Settings } from '../core/types'
+import { STAGES, stageOf } from '../core/stages'
+import type { Job, JobStatus, Settings, Stage } from '../core/types'
 import { getJobs, getLastRun, getPaused, getSettings } from '../services/storage'
 import { JobCard } from './components/JobCard'
 import { RunStatus } from './components/RunStatus'
@@ -62,6 +63,10 @@ const [loadPlatform, savePlatform] = remembered<Platform | 'all'>('report.platfo
 const [loadSort, saveSort] = remembered<Sort>('report.sort', ['newest', 'score'])
 
 const newestFirst = (a: Job, b: Job) => (b.publishedAt ?? b.firstSeen).localeCompare(a.publishedAt ?? a.firstSeen)
+// On «Подав»: what's moving first, then what waits, the closed ones last
+const STAGE_ORDER: Record<Stage, number> = { offer: 0, process: 1, waiting: 2, rejected: 3 }
+const byStage = (a: Job, b: Job) => STAGE_ORDER[stageOf(a)] - STAGE_ORDER[stageOf(b)]
+
 const SORTS: Record<Sort, (a: Job, b: Job) => number> = {
     // Published at the same time: the higher score first
     newest: (a, b) => newestFirst(a, b) || b.score - a.score,
@@ -78,6 +83,7 @@ function App() {
     const [platform, setPlatform] = useState(loadPlatform)
     const [sort, setSort] = useState(loadSort)
     const [refreshing, setRefreshing] = useState(false)
+    const [stage, setStage] = useState<Stage | 'all'>('all')
 
     if (!jobs || !settings) return null
     applyLocale(settings)
@@ -93,11 +99,19 @@ function App() {
         saveSort(s)
     }
     const q = query.toLowerCase()
-    const list = all
+    const inStage = (j: Job, s: Stage | 'all') => tab !== 'applied' || s === 'all' || stageOf(j) === s
+    const searched = all
         .filter((j) => inTab(j, tab, settings))
-        .filter((j) => !q || `${j.title} ${j.company} ${j.description}`.toLowerCase().includes(q))
-        // Changed on the site since the user last acted on it: first, whichever the sort
-        .sort((a, b) => Number(!!b.changed) - Number(!!a.changed) || SORTS[sort](a, b))
+        .filter((j) => !q || `${j.title} ${j.company} ${j.note ?? ''} ${j.description}`.toLowerCase().includes(q))
+    const list = searched
+        .filter((j) => inStage(j, stage))
+        // Changed on the site since the user last acted on it: first, whichever the sort (on «Подав», within its stage)
+        .sort(
+            (a, b) =>
+                (tab === 'applied' ? byStage(a, b) : 0) ||
+                Number(!!b.changed) - Number(!!a.changed) ||
+                SORTS[sort](a, b),
+        )
 
     // The page re-renders via the storage listener once the write lands
     // The worker writes jobs (so a running refresh can't undo this); the card updates from the storage change
@@ -215,6 +229,16 @@ function App() {
                     ))}
                 </div>
             </div>
+            {tab === 'applied' && (
+                <nav class="stage-filter" aria-label={t.stages.label}>
+                    {(['all', ...STAGES] as const).map((s) => (
+                        <button key={s} aria-pressed={s === stage} onClick={() => setStage(s)}>
+                            {s === 'all' ? t.stages.all : t.stages.names[s]}{' '}
+                            {searched.filter((j) => inStage(j, s)).length}
+                        </button>
+                    ))}
+                </nav>
+            )}
             <main>
                 {list.length ? (
                     list.map((j) => (

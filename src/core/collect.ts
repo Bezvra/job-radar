@@ -5,6 +5,7 @@ import { parseRss } from './rss'
 import { normalize, dedupeKey, type Normalized, postingKey } from './normalize'
 import { belowMinSalary, findSalary } from './salary'
 import { scoreJob } from './scoring'
+import { joinStages, setStatus } from './stages'
 
 /** How long jobs are kept in storage; also the upper bound for `Settings.maxAgeDays` */
 export const MAX_AGE_DAYS = 45
@@ -161,9 +162,13 @@ export function pageToJob(page: PageJob, settings: Settings, status: JobStatus, 
 export function addPageJob(jobs: Record<string, Job>, job: Job): Job {
     const known = findJob(jobs, job.url)
     if (known) {
-        known.status = job.status
+        setStatus(known, job.status)
         delete known.changed
-    } else jobs[job.id] = job
+    } else {
+        jobs[job.id] = job
+        // A new job saved as applied from the popup starts its stages like one marked in the report
+        if (job.status === 'applied') setStatus(Object.assign(job, { status: 'new' }), 'applied')
+    }
     return known ?? job
 }
 
@@ -207,6 +212,7 @@ export function mergeDuplicates(jobs: Record<string, Job>): string[] {
                 Object.assign(kept, { title, url, description, publishedAt, salary, feedHash, score, reasons, neutral })
             } else kept.previous ??= { title: job.title, description: job.description, changedAt: at(kept) }
         }
+        joinStages(kept, job)
         if (STATUS_RANK[job.status] > STATUS_RANK[kept.status]) kept.status = job.status
         delete jobs[job.id]
         removed.push(job.id)

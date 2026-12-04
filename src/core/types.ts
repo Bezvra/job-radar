@@ -80,6 +80,23 @@ export interface Job {
     previous?: { title: string; description: string; changedAt: string }
     /** Changed on the site since the user last acted on it: marked, and first in its tab */
     changed?: boolean
+    /** When the user marked it applied (missing on jobs applied to before stages existed); see core/stages.ts */
+    appliedAt?: string
+    /** Where an applied job is: waiting for an answer (missing means the same), in process, an offer or a rejection */
+    stage?: Stage
+    /** Every stage an applied job went through, oldest first */
+    stages?: StageEntry[]
+    /** The user's own notes on it: calls, interviews, the salary named… */
+    note?: string
+}
+
+export type Stage = 'waiting' | 'process' | 'offer' | 'rejected'
+
+export interface StageEntry {
+    stage: Stage
+    at: string
+    /** Closed by the extension: no answer for STALE_DAYS days */
+    auto?: boolean
 }
 
 export interface RawItem {

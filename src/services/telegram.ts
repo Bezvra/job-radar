@@ -48,7 +48,12 @@ export function jobKey(id: string): string {
 export function jobKeyboard(j: Pick<Job, 'id' | 'url' | 'status'>) {
     const button = (action: Action) => {
         const status = ACTIONS[action]
-        return { text: t.telegram.buttons[status](j.status === status), callback_data: `${action}:${jobKey(j.id)}` }
+        // Saving an applied job undoes «Подав», so the button says so
+        const text =
+            status === 'saved' && j.status === 'applied'
+                ? t.telegram.buttons.backToSaved
+                : t.telegram.buttons[status](j.status === status)
+        return { text, callback_data: `${action}:${jobKey(j.id)}` }
     }
     return { inline_keyboard: [[{ text: t.telegram.open, url: j.url }], (['s', 'a', 'h'] as Action[]).map(button)] }
 }

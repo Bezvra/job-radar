@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from './defaults'
+import { joinStages } from './stages'
 import type { Job, Settings } from './types'
 
 /**
@@ -80,7 +81,11 @@ export function importJobs(jobs: Record<string, Job>, imported: Job[]): number {
     for (const job of imported) {
         const known = jobs[job.id]
         if (!known) jobs[job.id] = job
-        else if (known.status !== 'applied') known.status = job.status
+        else {
+            // The backup's stages and note come along (see joinStages)
+            joinStages(known, job)
+            if (known.status !== 'applied') known.status = job.status
+        }
     }
     return imported.length
 }

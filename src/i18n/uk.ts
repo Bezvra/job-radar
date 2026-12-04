@@ -20,6 +20,7 @@ export const uk = {
     common: {
         pausedTitle: 'IT Job Radar: пошук на паузі (відновити — в налаштуваннях)',
         save: 'Зберегти',
+        backToSaved: 'Повернути до збережених',
         applied: 'Подав ✓',
         hide: 'Сховати',
         restore: 'Повернути',
@@ -30,6 +31,11 @@ export const uk = {
         score: 'Бал відповідності',
         neutralTech: 'Є у вакансії, на бал не впливає',
         notImportant: 'не важливо',
+    },
+    /** A short date: 5.12 */
+    date: (iso: string) => {
+        const d = new Date(iso)
+        return `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`
     },
     ago: {
         now: 'щойно',
@@ -92,6 +98,22 @@ export const uk = {
         more: 'Детальніше',
         showFull: 'Показати повністю',
     },
+    stages: {
+        names: { waiting: 'Чекаю', process: 'В процесі', offer: 'Офер', rejected: 'Відмова' },
+        label: 'Етап після подачі',
+        status: 'Статус',
+        all: 'Усі',
+        applied: (date: string) => `подав ${date}`,
+        changedOn: (date: string) => `статус змінено ${date}`,
+        closedOn: (date: string) => `закрито автоматично ${date}`,
+        waiting: (days: number) => `без відповіді ${days} дн`,
+        autoClose: (days: number) => `Якщо відповіді не буде ${days} днів, статус сам зміниться на «Відмова»`,
+        appliedEntry: 'Подав',
+        auto: (days: number) => `без відповіді ${days} днів`,
+        history: 'Історія',
+        note: 'Нотатка',
+        notePlaceholder: 'Дзвінки, співбесіди, названа зарплата…',
+    },
     jobDialog: {
         text: 'Опис',
         changes: (when: string) => `Що змінилось · ${when}`,
@@ -123,6 +145,7 @@ export const uk = {
             saved: (on: boolean): string => (on ? '✓ Збережено' : '💾 Зберегти'),
             applied: (on: boolean): string => (on ? '✓ Подав' : '📨 Подав'),
             hidden: (on: boolean): string => (on ? '✓ Сховано' : '🙈 Сховати'),
+            backToSaved: '↩ До збережених',
         },
         done: { saved: 'Збережено у звіті ✓', applied: 'Позначено «Подав» ✓', hidden: 'Сховано ✓' },
         gone: 'Цієї вакансії вже немає у звіті.',

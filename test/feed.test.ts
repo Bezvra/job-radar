@@ -126,8 +126,10 @@ test('telegram message escapes HTML', () => {
     assert.equal(keys[0][0].url, j.url)
     assert.deepEqual(
         keys[1].map((k) => k.text),
-        ['💾 Зберегти', '✓ Подав', '🙈 Сховати'],
+        ['↩ До збережених', '✓ Подав', '🙈 Сховати'],
+        'saving an applied job undoes «Подав», so the button says so',
     )
+    assert.equal(jobKeyboard({ ...j, status: 'new' }).inline_keyboard[1][0].text, '💾 Зберегти')
     assert.ok(keys[1].every((k) => k.callback_data!.length <= 64))
     assert.deepEqual(parseCallback(keys[1][2].callback_data), { status: 'hidden', key: jobKey(j.id) })
     assert.equal(parseCallback('x:1'), null)

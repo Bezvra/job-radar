@@ -763,3 +763,91 @@ button.link {
     font-weight: 600;
     text-decoration: none;
 }
+
+/* After «Подав»: the stage, its history and the user's note */
+.stage-filter button {
+    font-size: 12px;
+    padding: 3px 10px;
+}
+.stage-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 2px;
+}
+/* Some air before the card's buttons */
+.job .stage-line,
+.job .note-line {
+    margin-bottom: 10px;
+}
+.job .stage-line:has(+ .note-line) {
+    margin-bottom: 2px;
+}
+.stage-label {
+    font-size: 13px;
+    color: var(--muted);
+}
+.stage-line .meta {
+    margin: 0;
+}
+select.stage {
+    width: auto;
+    font-size: 12px;
+    font-weight: 600;
+    /* The native arrow sits on the pill's rounded edge: draw our own chevron, in the stage's color, inside it */
+    appearance: none;
+    padding: 3px 26px 3px 10px;
+    border-radius: 999px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position:
+        right 13px center,
+        right 9px center;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
+    cursor: pointer;
+}
+.stage-waiting {
+    color: var(--muted);
+}
+.stage-process {
+    color: var(--accent);
+}
+.stage-offer {
+    color: var(--good);
+}
+.stage-rejected {
+    color: var(--bad);
+}
+select.stage.stage-offer {
+    background-color: var(--good-bg);
+    border-color: var(--good);
+}
+select.stage.stage-process {
+    border-color: var(--accent);
+}
+.job.is-closed {
+    opacity: 0.6;
+}
+.note-line {
+    margin: 4px 0;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.stage-history {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+.stage-history span {
+    font-weight: 600;
+}
+.job-dialog textarea.note {
+    min-height: 0;
+    font: inherit;
+    font-size: 14px;
+    resize: vertical;
+}

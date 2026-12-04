@@ -3,7 +3,16 @@ import { diffLines } from '../../core/diff'
 import type { Job, JobStatus, Settings } from '../../core/types'
 import { t } from '../../i18n'
 import { ago, platformLabel } from '../utils'
-import { JobChips, JobMeta, previousScore, scoreLevel, StatusButtons } from './JobParts'
+import {
+    JobChips,
+    JobMeta,
+    previousScore,
+    scoreLevel,
+    sendNote,
+    StageHistory,
+    StageLine,
+    StatusButtons,
+} from './JobParts'
 
 interface Props {
     job: Job
@@ -54,12 +63,25 @@ function Changes({
 export function JobDialog({ job, settings, startWithChanges, onStatus, onClose }: Props) {
     const ref = useRef<HTMLDialogElement>(null)
     const [changes, setChanges] = useState(startWithChanges && !!job.previous)
+    // The note is the user's draft until it leaves the field or the dialog closes (storage changes re-render the job)
+    const [note, setNote] = useState(job.note ?? '')
+    const saveNote = () => {
+        if (note.trim() !== (job.note ?? '')) void sendNote(job, note)
+    }
     useEffect(() => ref.current?.showModal(), [])
     const close = () => ref.current?.close()
 
     return (
         // Clicking the backdrop lands on the dialog itself and closes it; Esc fires `close` natively
-        <dialog ref={ref} class="job-dialog" onClose={onClose} onClick={(e) => e.target === e.currentTarget && close()}>
+        <dialog
+            ref={ref}
+            class="job-dialog"
+            onClose={() => {
+                saveNote()
+                onClose()
+            }}
+            onClick={(e) => e.target === e.currentTarget && close()}
+        >
             <div class="job-dialog-body">
                 <div class="job-dialog-head">
                     <div class={`score ${scoreLevel(job, settings)}`} title={t.common.score}>
@@ -73,6 +95,21 @@ export function JobDialog({ job, settings, startWithChanges, onStatus, onClose }
                     </div>
                 </div>
                 <JobChips job={job} />
+                {job.status === 'applied' && (
+                    <div class="job-dialog-stage">
+                        <StageLine job={job} />
+                        <StageHistory job={job} />
+                    </div>
+                )}
+                <textarea
+                    class="note"
+                    aria-label={t.stages.note}
+                    placeholder={`${t.stages.note}: ${t.stages.notePlaceholder}`}
+                    rows={note ? 3 : 1}
+                    value={note}
+                    onInput={(e) => setNote(e.currentTarget.value)}
+                    onBlur={saveNote}
+                />
                 {job.previous && (
                     <div class="segmented" role="group">
                         <button aria-pressed={!changes} onClick={() => setChanges(false)}>

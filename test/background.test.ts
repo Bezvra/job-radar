@@ -187,6 +187,31 @@ test('worker: any status, the same one too, takes the «changed» mark off, duri
     assert.equal(jobs()[id].status, 'applied')
 })
 
+test('worker: a stage and a note set while a refresh runs survive it; a long silence closes the job', async () => {
+    store.settings = settings({ sources: [source('React.js')] })
+    responses.set(source('React.js').url, feed(1, 2))
+    await send({ type: 'refresh' })
+    const [id, silent] = Object.keys(jobs())
+    await send({ type: 'set-status', ids: [id, silent], status: 'applied' })
+    assert.equal(jobs()[id].stage, 'waiting')
+    // Applied 31 days ago, no answer since
+    const monthAgo = new Date(Date.now() - 31 * 86_400_000).toISOString()
+    store.jobs = { ...jobs(), [silent]: { ...jobs()[silent], stages: [{ stage: 'waiting', at: monthAgo }] } }
+
+    const refreshing = send({ type: 'refresh' })
+    await send({ type: 'set-stage', id, stage: 'process' })
+    await send({ type: 'set-note', id, note: '  Call with HR on Friday  ' })
+    assert.equal(jobs()[id].stage, 'process', 'saved right away')
+    await refreshing
+    assert.equal(jobs()[id].stage, 'process', 'and not reverted by the refresh')
+    assert.equal(jobs()[id].note, 'Call with HR on Friday')
+    assert.equal(jobs()[silent].stage, 'rejected')
+    assert.equal(jobs()[silent].stages!.at(-1)!.auto, true)
+
+    await send({ type: 'set-note', id, note: ' ' })
+    assert.equal(jobs()[id].note, undefined, 'an empty note is no note')
+})
+
 test('worker: saving the settings keeps the alarm; a new interval is timed from the last run', async () => {
     store.settings = settings()
     await send({ type: 'settings-changed' })

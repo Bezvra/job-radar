@@ -34,7 +34,8 @@ import {
     type TelegramUpdate,
     updateKeyboard,
 } from './services/telegram'
-import type { Job, JobStatus, Settings } from './core/types'
+import { closeStale, setStage, setStatus } from './core/stages'
+import type { Job, JobStatus, Settings, Stage } from './core/types'
 
 const ALARM = 'job-radar-refresh'
 /** Restarts the Telegram button polling if Chrome stopped the worker (see pollTelegram) */
@@ -55,10 +56,27 @@ function writeJobs<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * A refresh works on its own copy of the jobs for a minute or so. Statuses set meanwhile are saved right away and
- * also kept here, so its final write carries them over instead of restoring the old ones
+ * The user's edit of some jobs (a status, a stage, a note), given the ids a running refresh found changed on the site
+ * (none outside a refresh). Returns the jobs it touched
  */
-const statusesDuringRefresh = new Map<string, JobStatus>()
+type Edit = (jobs: Record<string, Job>, foundChanged: ReadonlySet<string>) => Job[]
+
+/**
+ * A refresh works on its own copy of the jobs for a minute or so. Edits made meanwhile are saved right away and also
+ * kept here, so its final write applies them again instead of restoring the old jobs
+ */
+const editsDuringRefresh: Edit[] = []
+
+/** Saves the user's edit now, and has a running refresh apply it too */
+async function editJobs(edit: Edit): Promise<Job[]> {
+    if (running) editsDuringRefresh.push(edit)
+    return writeJobs(async () => {
+        const jobs = await getJobs()
+        const touched = edit(jobs, new Set())
+        await saveJobs(jobs)
+        return touched
+    })
+}
 
 /**
  * Keeps the alarm if its period is still right (saving the settings used to push the next refresh back by a whole
@@ -102,21 +120,19 @@ async function schedulePolling(): Promise<void> {
 
 /** Statuses set from the report or Telegram: saved now, and kept by a running refresh. Returns the jobs found */
 async function setStatuses(ids: string[], status: JobStatus): Promise<Job[]> {
-    if (running) for (const id of ids) statusesDuringRefresh.set(id, status)
-    const changed = await writeJobs(async () => {
-        const jobs = await getJobs()
-        // Any status, the same one too (a click on the «changed» mark), means the user has seen the change
-        const found = ids
+    const now = new Date() // the same applied date when a running refresh applies it again
+    const found = await editJobs((jobs, foundChanged) =>
+        ids
             .filter((id) => jobs[id])
             .map((id) => {
-                delete jobs[id].changed
-                return Object.assign(jobs[id], { status })
-            })
-        await saveJobs(jobs)
-        return found
-    })
+                setStatus(jobs[id], status, now)
+                // Any status, the same one too, means the user has seen the change, unless this refresh just found it
+                if (!foundChanged.has(id)) delete jobs[id].changed
+                return jobs[id]
+            }),
+    )
     await updateBadge()
-    return changed
+    return found
 }
 
 /** The bot's offset (the next update to read) is kept per bot, so a new token doesn't skip the new bot's updates */
@@ -279,6 +295,7 @@ async function upgradeAndRescore(): Promise<void> {
         const jobs = await getJobs()
         prune(jobs, settings.sources)
         mergeDuplicates(jobs)
+        closeStale(jobs) // jobs applied to before stages existed start waiting now
         rescoreAll(jobs, settings)
         await saveJobs(jobs)
     })
@@ -288,7 +305,7 @@ async function upgradeAndRescore(): Promise<void> {
 let running: Promise<RunLog> | null = null
 
 async function refresh(): Promise<RunLog> {
-    statusesDuringRefresh.clear()
+    editsDuringRefresh.length = 0
     const settings = await getSettings()
     applyLocale(settings)
     const jobs = await getJobs()
@@ -317,14 +334,10 @@ async function refresh(): Promise<RunLog> {
     const merged = new Set(mergeDuplicates(jobs))
     let relevant: Job[] = []
     await writeJobs(async () => {
-        // What changed while this ran: statuses set in the report, settings saved (rules, sources)
-        // A status set meanwhile also took the «changed» mark off, unless this run found the change
-        for (const [id, status] of statusesDuringRefresh) {
-            if (!jobs[id]) continue
-            jobs[id].status = status
-            if (!changedIds.has(id)) delete jobs[id].changed
-        }
-        statusesDuringRefresh.clear()
+        // What changed while this ran: statuses, stages and notes set in the report, settings saved (rules, sources)
+        for (const edit of editsDuringRefresh) edit(jobs, changedIds)
+        editsDuringRefresh.length = 0
+        closeStale(jobs)
         const latest = await getSettings()
         applyLocale(latest)
         prune(jobs, latest.sources)
@@ -436,6 +449,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (msg?.type === 'set-status') {
         const { ids, status } = msg as { ids: string[]; status: JobStatus }
         void setStatuses(ids, status).then(() => reply({ ok: true }))
+        return true
+    }
+    // An applied job's stage or note, from the report: saved now, kept by a running refresh
+    if (msg?.type === 'set-stage' || msg?.type === 'set-note') {
+        const { id, stage, note } = msg as { id: string; stage?: Stage; note?: string }
+        const now = new Date()
+        void editJobs((jobs) => {
+            const job = jobs[id]
+            if (!job) return []
+            if (msg.type === 'set-stage') setStage(job, stage!, now)
+            else if (note?.trim()) job.note = note.trim()
+            else delete job.note
+            return [job]
+        }).then(() => reply({ ok: true }))
         return true
     }
     // A backup file from the options page: its settings replace the current ones, its saved and applied jobs are added
