@@ -26,7 +26,7 @@ const SALARY = new RegExp(
 /** Words that make an amount in the middle of a description a salary, not a bonus or a budget */
 const SALARY_CONTEXT = /(salary|зарплат|зп|з\/п|rate|ставк|compensation|оклад|винагород|дохід|income|pay)[^\n]{0,40}$/iu
 /** DOU's title location (with the salary) becomes this first description line in normalize */
-const LOCATION_LINE = 'Локація:'
+export const LOCATION_LINE = 'Локація:'
 
 const currencyOf = (mark: string): Currency =>
     mark === '€' || /eur/i.test(mark) ? 'EUR' : mark === '₴' || /грн|uah/i.test(mark) ? 'UAH' : 'USD'

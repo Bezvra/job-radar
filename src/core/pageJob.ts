@@ -1,5 +1,6 @@
 import { MAX_DESCRIPTION } from './defaults'
 import { stripHtml } from './rss'
+import { LOCATION_LINE } from './salary'
 
 /**
  * A job read from the page open in the user's tab (the popup's «Оцінити цю вакансію»): LinkedIn, Work.ua, a company's
@@ -256,10 +257,14 @@ export function jobFromPage(page: PageSnapshot): PageJob | null {
     const title = page.picked.title || posting?.title || tab?.title || page.h1 || page.title
     const selection = page.selection.trim().length >= MIN_SELECTION ? page.selection : ''
     const body = selection || page.picked.description || posting?.description || ''
+    const salary = page.picked.salary || posting?.salary
+    // A DOU page's salary and place make the same «Локація:» line its feed job gets (see normalize), so the job scores
+    // the same either way: the office-elsewhere rule reads a place there without «віддалено» as an office
+    const dou = selectorsFor(url) === DOU_SELECTORS && page.picked.top
     const lines = [
         // First, where findSalary trusts a bare amount
-        page.picked.salary || posting?.salary,
-        page.picked.top,
+        dou ? `${LOCATION_LINE} ${[salary, page.picked.top].filter(Boolean).join(', ')}` : salary,
+        dou ? '' : page.picked.top,
         // The flag alone, so the remote rule sees it; LinkedIn's top card already says "Remote"
         !page.picked.top && posting?.remote ? 'Remote' : '',
         body || page.text,

@@ -9,6 +9,9 @@ import {
     SITE_SELECTORS,
     selectorsFor,
 } from '../src/core/pageJob'
+import { normalize } from '../src/core/normalize'
+import { buildRules } from '../src/core/profile'
+import { scoreJob } from '../src/core/scoring'
 import type { Job } from '../src/core/types'
 import { DJINNI, SETTINGS } from './fixtures'
 
@@ -162,4 +165,57 @@ test('page job: saving a page that is already a feed job only changes its status
     assert.equal(addPageJob(jobs, again), feedJob)
     assert.equal(feedJob.status, 'applied')
     assert.deepEqual(feedJob.sourceIds, ['s'])
+})
+
+test('page job: a DOU page gets the «Локація:» line its feed job has, so both score the same', () => {
+    const url = 'https://jobs.dou.ua/companies/lis/vacancies/381727/'
+    const text = 'Офіційне працевлаштування. React, Redux, Vite'
+    const page = (top: string, salary = '') =>
+        jobFromPage({
+            ...blank,
+            url,
+            picked: {
+                title: 'Middle Frontend Developer (React, TypeScript)',
+                company: 'LIS',
+                top,
+                salary,
+                description: text,
+            },
+        })!
+    const feed = normalize({
+        title: 'Middle Frontend Developer (React, TypeScript) в LIS, Київ',
+        link: `${url}?utm_source=jobsrss`,
+        description: text,
+        pubDate: null,
+        author: null,
+        categories: [],
+    })
+    assert.equal(page('Київ').description, feed.description)
+    const rules = buildRules({
+        techs: [{ id: 'react', weight: 15 }],
+        unwanted: [],
+        direction: 'frontend',
+        level: 'middle',
+        teamLead: false,
+        techLead: false,
+        staff: false,
+        aiTools: false,
+        languages: [],
+        formats: { remote: true, hybrid: false, office: false, relocation: false },
+        city: '',
+        employment: 'full',
+        companyType: 'any',
+        fullstackAllowed: null,
+    })
+    const score = (j: { title: string; description: string }) => scoreJob(j.title, j.description, rules).score
+    assert.equal(score(page('Київ')), score(feed))
+    assert.ok(score(page('Київ, віддалено')) > score(page('Київ')) + 20, 'remote: no office penalty, the remote bonus')
+    const paid = page('віддалено', '$400–800')
+    assert.match(paid.description, /^Локація: \$400–800, віддалено\n/)
+    assert.deepEqual(pageToJob(paid, SETTINGS, 'saved').salary, {
+        currency: 'USD',
+        period: 'month',
+        min: 400,
+        max: 800,
+    })
 })
