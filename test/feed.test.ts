@@ -160,6 +160,13 @@ test('extracts company from JSON-LD JobPosting', () => {
     const remote = html.replace('"@type":"JobPosting"', '"@type":"JobPosting","jobLocationType":"TELECOMMUTE"')
     assert.deepEqual(parseJobPosting(remote), { company: 'Innotechfy', remote: true })
     assert.equal(parseJobPosting('<script type="application/ld+json">{bad</script>'), null)
+    // With an office among the formats Djinni leaves TELECOMMUTE out; its workplace line still says remote is an option
+    const line = (text: string) => `${html}<li><strong class="d-block font-weight-600">${text}</strong></li>`
+    assert.equal(parseJobPosting(line('Офіс, Віддалена робота, Гібридний формат роботи'))?.remote, true)
+    assert.equal(parseJobPosting(line('Тільки віддалено'))?.remote, true)
+    assert.equal(parseJobPosting(line('Office, Remote work'))?.remote, true)
+    assert.equal(parseJobPosting(line('Тільки офіс'))?.remote, false)
+    assert.equal(parseJobPosting(`<strong>Remote</strong>${html}`)?.remote, false, 'only the workplace line')
 })
 
 test('copies of one job on Djinni and DOU become one job with both links', () => {
