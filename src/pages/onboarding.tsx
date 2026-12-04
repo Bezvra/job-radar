@@ -37,6 +37,7 @@ function guessPrefs(rows: TechRow[], years: number | null, languages: LanguageSk
         techLead: false,
         staff: false,
         aiTools: false,
+        noTimeTracker: false,
         languages,
         formats: { remote: true, hybrid: false, office: false, relocation: false },
         city: '',

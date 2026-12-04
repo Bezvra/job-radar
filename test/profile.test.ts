@@ -14,6 +14,7 @@ test('profile turns into rules: level, leads, formats, full stack', () => {
         techLead: true,
         staff: false,
         aiTools: false,
+        noTimeTracker: false,
         languages: [],
         formats: { remote: true, hybrid: true, office: false, relocation: false },
         city: 'Одеса, Odesa',
@@ -50,6 +51,7 @@ test('profile turns into rules: level, leads, formats, full stack', () => {
         techLead: false,
         staff: false,
         aiTools: false,
+        noTimeTracker: false,
         languages: [],
         formats: { remote: false, hybrid: false, office: true, relocation: true },
         city: '',
@@ -79,6 +81,7 @@ test('office or hybrid elsewhere is penalized; Staff/Principal is its own choice
         techLead: true,
         staff: false,
         aiTools: false,
+        noTimeTracker: false,
         languages: [],
         formats: { remote: true, hybrid: true, office: false, relocation: false },
         city: 'Одеса, Odesa',
@@ -145,6 +148,7 @@ test('AI coding tools: a bonus only when the user wants them, not for building A
         techLead: false,
         staff: false,
         aiTools: true,
+        noTimeTracker: false,
         languages: [],
         formats: { remote: true, hybrid: false, office: false, relocation: false },
         city: '',
@@ -168,6 +172,38 @@ test('AI coding tools: a bonus only when the user wants them, not for building A
     assert.ok(capped.reasons.some((r) => r.label === 'Понад ліміт за технології (5)' && r.weight === -10))
 })
 
+test('buildRules: time tracker penalty only when not wanted', () => {
+    const profile: Profile = {
+        techs: [{ id: 'react', weight: 15 }],
+        unwanted: [],
+        direction: 'frontend',
+        level: 'senior',
+        teamLead: false,
+        techLead: false,
+        staff: false,
+        aiTools: false,
+        noTimeTracker: true,
+        languages: [],
+        formats: { remote: true, hybrid: false, office: false, relocation: false },
+        city: '',
+        employment: 'full',
+        companyType: 'any',
+        fullstackAllowed: null,
+    }
+    const reason = (desc: string, p = profile) =>
+        scoreJob('Senior React Developer', desc, buildRules(p)).reasons.find((r) => r.label === 'Тайм-трекер')
+    assert.equal(reason('Облік часу: на вимогу клієнта використовується тайм-трекер')?.weight, -20)
+    assert.ok(reason('Працюємо з трекером робочого часу'))
+    assert.ok(reason('Используется трекер времени'))
+    assert.ok(reason('We use Hubstaff for reporting'))
+    assert.ok(reason('You will log hours in a time-tracking tool'))
+    assert.ok(reason('Time Doctor is installed on the laptop'))
+    assert.ok(!reason('Jira as a bug tracker, issue tracking in Linear'))
+    assert.ok(!reason('Analytics, tracking pixels'))
+    assert.ok(!reason('Облік часу в Jira'))
+    assert.ok(!reason('We use Hubstaff', { ...profile, noTimeTracker: false }), 'off unless chosen')
+})
+
 test('office means an office: not "Officer", back-office or home office; old saved patterns get fixed', () => {
     const base: Profile = {
         techs: [],
@@ -178,6 +214,7 @@ test('office means an office: not "Officer", back-office or home office; old sav
         techLead: false,
         staff: false,
         aiTools: false,
+        noTimeTracker: false,
         languages: [],
         formats: { remote: true, hybrid: true, office: true, relocation: false },
         city: 'Одеса',
@@ -294,6 +331,7 @@ test('part-time: penalized for full-time seekers unless it can grow into full-ti
         techLead: false,
         staff: false,
         aiTools: false,
+        noTimeTracker: false,
         languages: [],
         formats: { remote: true, hybrid: false, office: false, relocation: false },
         city: '',

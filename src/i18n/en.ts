@@ -358,9 +358,13 @@ export const en: Messages = {
         direction: 'Direction',
         level: 'Level',
         above: 'Roles above Senior you’d consider',
+        workflow: 'How you work',
         aiTools: 'I want to work with AI coding tools',
         aiHint: (weight: number) =>
             `Jobs mentioning Claude Code, Codex, Cursor, Copilot, AI-first or AI-assisted development get +${weight}. Unticked, nothing changes.`,
+        timeTracker: 'I don’t want a time tracker',
+        timeTrackerHint: (weight: number) =>
+            `Jobs mentioning a time tracker (Hubstaff, Time Doctor, a work-time tracker with screenshots) get ${weight}. Unticked, nothing changes.`,
         format: 'Work format',
         remote: 'Remote',
         hybrid: 'Hybrid',
@@ -423,6 +427,7 @@ export const en: Messages = {
     rule: {
         noLevel: () => 'No level stated (as Middle)',
         aiTools: () => 'AI tools',
+        timeTracker: () => 'Time tracker',
         hybrid: () => 'Hybrid',
         hybridIn: (city: string) => `Hybrid: ${city}`,
         office: () => 'Office',

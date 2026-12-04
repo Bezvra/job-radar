@@ -25,6 +25,8 @@ export interface Profile {
     languages: LanguageSkill[]
     /** Wants to work with AI coding tools (Claude Code, Codex, Cursor…): jobs that use them get a bonus */
     aiTools: boolean
+    /** Doesn't want a time tracker (Hubstaff, Time Doctor, screenshots every 10 minutes): jobs that use one get a penalty */
+    noTimeTracker: boolean
     /** relocation: open to moving for the job (relocation offered or required) */
     formats: { remote: boolean; hybrid: boolean; office: boolean; relocation: boolean }
     /** City for office/hybrid, comma-separated spellings allowed: "Одеса, Odesa" */
@@ -37,6 +39,7 @@ export interface Profile {
 
 export const UNWANTED_WEIGHT = -12
 export const AI_TOOLS_WEIGHT = 10
+export const TIME_TRACKER_WEIGHT = -20
 
 const LEVEL_PATTERNS: Record<Level, string> = {
     junior: 'junior|trainee|intern|стажер|джуніор',
@@ -73,6 +76,14 @@ export const AI_TOOLS_PATTERN =
     'ai (coding|development|dev) (tools?|assistants?|agents?)|' +
     'ai (tools?|assistants?|agents?)( and agents)? (in|for|into|as) (your |our |the |daily |day-to-day |a real part of )*(development|coding|workflow|engineering|work)|' +
     'coding (agents?|assistants?)|agentic (coding|development))\\b'
+
+/**
+ * A time tracker the developer must run: "тайм-трекер", "трекер робочого часу", "трекер времени", "time-tracking tool",
+ * Hubstaff, Time Doctor, DeskTime. Not a bug or issue tracker, tracking pixels, or logging hours in Jira («облік часу»)
+ */
+export const TIME_TRACKER_PATTERN =
+    'time[\\s-]?track(er|ing)|тайм[\\s-]?трекер|трекер\\S{0,3} (робочого |рабочего )?(часу|времени)|' +
+    'трекінг\\S{0,3} (робочого )?часу|hubstaff|time ?doctor|desktime|screenshot monitoring'
 
 export const PART_TIME_WEIGHT = { full: -20, part: 10 }
 /** 10–35 hours a week, alone or as a range: "20-30 hours per week", "до 20 годин на тиждень"; 40 is full-time */
@@ -356,6 +367,8 @@ export function buildRules(p: Profile): Rule[] {
 
     // Only a bonus: a job that doesn't mention AI tools may still allow them
     if (p.aiTools) add({ pattern: AI_TOOLS_PATTERN, weight: AI_TOOLS_WEIGHT, ...labelled('aiTools') })
+    // Only a penalty when chosen: a tracker is fine for many
+    if (p.noTimeTracker) add({ pattern: TIME_TRACKER_PATTERN, weight: TIME_TRACKER_WEIGHT, ...labelled('timeTracker') })
 
     add({ pattern: REMOTE_PATTERN, weight: p.formats.remote ? 15 : -10, label: 'Remote' })
     const city = cityPattern(p.city)

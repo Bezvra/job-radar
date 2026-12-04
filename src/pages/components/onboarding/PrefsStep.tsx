@@ -1,6 +1,7 @@
 import {
     AI_TOOLS_WEIGHT,
     PART_TIME_WEIGHT,
+    TIME_TRACKER_WEIGHT,
     type CompanyType,
     type Direction,
     type Employment,
@@ -104,15 +105,32 @@ export function PrefsStep({ prefs, onChange }: Props) {
                         Staff / Principal
                     </label>
                 </div>
-                <label class="inline">
-                    <input
-                        type="checkbox"
-                        checked={prefs.aiTools}
-                        onChange={(e) => set('aiTools', e.currentTarget.checked)}
-                    />{' '}
-                    {t.prefs.aiTools}
-                </label>
-                <div class="hint">{t.prefs.aiHint(AI_TOOLS_WEIGHT)}</div>
+            </fieldset>
+
+            <fieldset>
+                <legend>{t.prefs.workflow}</legend>
+                <div class="option">
+                    <label class="inline">
+                        <input
+                            type="checkbox"
+                            checked={prefs.aiTools}
+                            onChange={(e) => set('aiTools', e.currentTarget.checked)}
+                        />{' '}
+                        {t.prefs.aiTools}
+                    </label>
+                    <div class="hint">{t.prefs.aiHint(AI_TOOLS_WEIGHT)}</div>
+                </div>
+                <div class="option">
+                    <label class="inline">
+                        <input
+                            type="checkbox"
+                            checked={prefs.noTimeTracker}
+                            onChange={(e) => set('noTimeTracker', e.currentTarget.checked)}
+                        />{' '}
+                        {t.prefs.timeTracker}
+                    </label>
+                    <div class="hint">{t.prefs.timeTrackerHint(TIME_TRACKER_WEIGHT)}</div>
+                </div>
             </fieldset>
 
             <fieldset>
@@ -170,9 +188,9 @@ export function PrefsStep({ prefs, onChange }: Props) {
 
             <fieldset>
                 <legend>{t.prefs.languages}</legend>
-                <div class="editor">
+                <div class="language-list">
                     {prefs.languages.map((l, i) => (
-                        <div key={l.id} class="editor-item language-row">
+                        <div key={l.id} class="language-row">
                             <select value={l.id} onChange={(e) => setLanguage(i, { id: e.currentTarget.value })}>
                                 {LANGUAGES.filter(
                                     (x) => x.id === l.id || !prefs.languages.some((o) => o.id === x.id),
@@ -208,7 +226,7 @@ export function PrefsStep({ prefs, onChange }: Props) {
                 </div>
                 {unusedLanguage && (
                     <button
-                        style={{ marginTop: 8 }}
+                        style={prefs.languages.length ? { marginTop: 8 } : undefined}
                         onClick={() => set('languages', [...prefs.languages, { id: unusedLanguage.id, level: 3 }])}
                     >
                         {t.prefs.addLanguage}

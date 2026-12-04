@@ -19,6 +19,7 @@ const profile: Profile = {
     techLead: false,
     staff: false,
     aiTools: true,
+    noTimeTracker: false,
     languages: [{ id: 'en', level: 4 }],
     formats: { remote: true, hybrid: true, office: true, relocation: false },
     city: 'Одеса',

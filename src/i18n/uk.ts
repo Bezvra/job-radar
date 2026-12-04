@@ -360,9 +360,13 @@ export const uk = {
         direction: 'Напрям',
         level: 'Рівень',
         above: 'Ролі вище Senior, які розглядаєш',
+        workflow: 'Робочий процес',
         aiTools: 'Хочу працювати з AI-інструментами',
         aiHint: (weight: number) =>
             `Вакансії, де згадано Claude Code, Codex, Cursor, Copilot, AI-first чи AI-assisted development, отримають +${weight}. Без позначки нічого не змінюється.`,
+        timeTracker: 'Не хочу тайм-трекер',
+        timeTrackerHint: (weight: number) =>
+            `Вакансії, де згадано тайм-трекер (Hubstaff, Time Doctor, трекер робочого часу зі скріншотами) отримають ${weight}. Без позначки нічого не змінюється.`,
         format: 'Формат роботи',
         remote: 'Віддалено',
         hybrid: 'Гібрид',
@@ -426,6 +430,7 @@ export const uk = {
     rule: {
         noLevel: () => 'Рівень не вказано (як Middle)',
         aiTools: () => 'AI-інструменти',
+        timeTracker: () => 'Тайм-трекер',
         hybrid: () => 'Гібрид',
         hybridIn: (city: string) => `Гібрид: ${city}`,
         office: () => 'Офіс',

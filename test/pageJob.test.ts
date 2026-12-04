@@ -200,6 +200,7 @@ test('page job: a DOU page gets the «Локація:» line its feed job has, s
         techLead: false,
         staff: false,
         aiTools: false,
+        noTimeTracker: false,
         languages: [],
         formats: { remote: true, hybrid: false, office: false, relocation: false },
         city: '',
