@@ -22,7 +22,14 @@ import {
     resetJobs,
 } from './core/collect'
 import { importJobs } from './core/backup'
-import { COMPANIES_SOURCE_ID, COMPANY_ORIGINS, companyApiUrl, followedCompanies } from './core/companies'
+import {
+    ATS_LABELS,
+    ATS_ORIGINS,
+    COMPANIES_SOURCE_ID,
+    companyApiUrl,
+    followedCompanies,
+    readBody,
+} from './core/companies'
 import { MAX_SOURCES, MIN_INTERVAL_HOURS } from './core/defaults'
 import { parseJobPosting, withRemote } from './core/jobPage'
 import { upgradeRules } from './core/profile'
@@ -38,7 +45,7 @@ import {
     updateKeyboard,
 } from './services/telegram'
 import { closeStale, setStage, setStatus } from './core/stages'
-import type { Job, JobStatus, Settings, Stage } from './core/types'
+import type { Ats, Job, JobStatus, Settings, Stage } from './core/types'
 
 const ALARM = 'job-radar-refresh'
 /** Restarts the Telegram button polling if Chrome stopped the worker (see pollTelegram) */
@@ -323,15 +330,24 @@ async function fetchCompanies(
     const companies = followedCompanies(settings)
     if (!companies.length) return null
     const line = { sourceId: COMPANIES_SOURCE_ID, name: t.companies.sourceName }
-    if (!(await chrome.permissions.contains({ origins: COMPANY_ORIGINS })))
-        return { added: [], changed: [], result: { ...line, ok: false, count: 0, error: t.companies.noPermission } }
+    // Each service on its own: one added by an update isn't allowed until the user grants it on the Sources tab
+    const services = [...new Set(companies.map((c) => c.ats))]
+    const allowed = new Set<Ats>()
+    for (const ats of services) if (await chrome.permissions.contains({ origins: [ATS_ORIGINS[ats]] })) allowed.add(ats)
+    const missing = services.filter((ats) => !allowed.has(ats)).map((ats) => ATS_LABELS[ats])
+    const asked = companies.filter((c) => allowed.has(c.ats))
     const added: string[] = []
     const changed: string[] = []
     const failed: string[] = []
     let count = 0
-    for (const company of companies) {
+    for (const company of asked) {
         try {
-            const merged = mergeCompany(jobs, company, JSON.parse(await fetchFeed(companyApiUrl(company))), settings)
+            const merged = mergeCompany(
+                jobs,
+                company,
+                readBody(company.ats, await fetchFeed(companyApiUrl(company))),
+                settings,
+            )
             added.push(...merged.added.map((j) => j.id))
             changed.push(...merged.changed.map((j) => j.id))
             count += merged.count
@@ -340,12 +356,12 @@ async function fetchCompanies(
         }
         await new Promise((r) => setTimeout(r, COMPANY_PAUSE))
     }
-    const ok = failed.length < companies.length
-    return {
-        added,
-        changed,
-        result: { ...line, ok, count, ...(failed.length && { error: t.companies.failed(failed.join(', ')) }) },
-    }
+    const errors = [
+        ...(missing.length ? [t.companies.noPermission(missing.join(', '))] : []),
+        ...(failed.length ? [t.companies.failed(failed.join(', '))] : []),
+    ]
+    const ok = asked.length > 0 && failed.length < asked.length
+    return { added, changed, result: { ...line, ok, count, ...(errors.length && { error: errors.join('; ') }) } }
 }
 
 async function refresh(): Promise<RunLog> {

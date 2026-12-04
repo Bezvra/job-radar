@@ -78,6 +78,7 @@ function App() {
     /** What the suggested feeds were made for: going back and changing the stack, direction or level makes them again */
     const [feedsFor, setFeedsFor] = useState('')
     const [sites, setSites] = useState<Platform[]>(PLATFORMS.map((p) => p.id))
+    const [companies, setCompanies] = useState<boolean | null>(null)
     const [error, setError] = useState('')
 
     const start = (found: TechRow[], fromYears: number | null, fromLanguages: LanguageSkill[]) => {
@@ -130,7 +131,7 @@ function App() {
 
     const finish = async () => {
         const chosen = chosenFeeds(feeds!, sites)
-        if (!chosen.length) return setError(t.wizard.pickASource)
+        if (!chosen.length && !companiesOn) return setError(t.wizard.pickASource)
         if (chosen.length > MAX_SOURCES) return setError(t.wizard.tooManySources(MAX_SOURCES))
         const { minSalary, ...answers } = prefs!
         const profile: Profile = {
@@ -147,6 +148,7 @@ function App() {
             rules: buildRules(profile),
             minSalary: Math.max(0, Number(minSalary) || 0),
             sources: toSources(chosen, settings.sources),
+            companies: { ...settings.companies, enabled: companiesOn },
         })
         // A fresh start: jobs found for the old profile go, except saved and applied ones
         await chrome.runtime.sendMessage({ type: 'settings-changed', reset: true })
@@ -157,6 +159,8 @@ function App() {
 
     if (!settings) return null
     applyLocale(settings)
+    // As saved until the user ticks or unticks it here
+    const companiesOn = companies ?? settings.companies.enabled
     document.title = t.wizard.pageTitle
 
     return (
@@ -197,7 +201,14 @@ function App() {
             )}
             {step === 'prefs' && prefs && <PrefsStep prefs={prefs} onChange={setPrefs} />}
             {step === 'sources' && feeds && (
-                <SourcesStep feeds={feeds} onChange={setFeeds} sites={sites} onSites={setSites} />
+                <SourcesStep
+                    feeds={feeds}
+                    onChange={setFeeds}
+                    sites={sites}
+                    onSites={setSites}
+                    companies={companiesOn}
+                    onCompanies={setCompanies}
+                />
             )}
 
             {error && <div class="hint err">{error}</div>}

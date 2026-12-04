@@ -54,6 +54,7 @@ const SITE_LABELS: Record<string, string> = {
     'job-boards.greenhouse.io': 'Greenhouse',
     'boards.greenhouse.io': 'Greenhouse',
     'jobs.ashbyhq.com': 'Ashby',
+    'apply.workable.com': 'Workable',
     'linkedin.com': 'LinkedIn',
     'work.ua': 'Work.ua',
     'robota.ua': 'Robota.ua',

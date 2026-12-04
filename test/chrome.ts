@@ -18,7 +18,7 @@ export const responses = new Map<string, string | ((body: any) => string)>()
 /** URL → errors its next requests throw instead of answering, in order (see offline() and timedOut()) */
 export const networkErrors = new Map<string, Error[]>()
 /** Whether the optional host permissions (the companies' APIs) are granted */
-export const permissions = { granted: true }
+export const permissions = { granted: true, denied: [] as string[] }
 /** What fetch throws with no response at all, e.g. offline */
 export const offline = () => new TypeError('Failed to fetch')
 /** What fetch throws when AbortSignal.timeout fires */
@@ -65,7 +65,10 @@ const fakeChrome = {
     },
     i18n: { getMessage: (name: string) => name },
     tabs: { create: async () => {} },
-    permissions: { contains: async () => permissions.granted },
+    permissions: {
+        contains: async ({ origins = [] }: { origins?: string[] }) =>
+            permissions.granted && origins.every((o) => !permissions.denied.includes(o)),
+    },
 }
 
 Object.assign(globalThis, { chrome: fakeChrome })
@@ -108,6 +111,7 @@ export function reset(): void {
     networkErrors.clear()
     network.offlineReads = 0
     permissions.granted = true
+    permissions.denied = []
     fetched.length = 0
     posted.length = 0
     notifications.length = 0

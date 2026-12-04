@@ -95,22 +95,25 @@ export const en: Messages = {
     },
     companies: {
         title: 'Company career sites',
-        hint: 'Jobs straight from companies’ career pages (through Lever, Greenhouse and Ashby): only those open to Ukraine or remote from Europe, and only those that pass your filters. Some of them aren’t on DOU or Djinni.',
+        hint: 'Jobs straight from companies’ career pages (through Lever, Greenhouse, Ashby, Workable and Teamtailor): only those open to Ukraine or remote from Europe, and only those that pass your filters. Some of them aren’t on DOU or Djinni.',
         enable: 'Look for jobs on company career sites',
         permission:
-            'The browser will ask for access to api.lever.co, boards-api.greenhouse.io and api.ashbyhq.com: the extension only reads job lists there.',
+            'The browser will ask for access to the Lever, Greenhouse, Ashby, Workable and Teamtailor job board services: the extension only reads job lists there.',
         denied: 'Without the browser’s permission the extension can’t read the company sites.',
-        count: (on: number, all: number) => `${on} of ${all} on`,
+        missingAccess: 'Some companies lack the browser’s permission (job board services added in an update):',
+        grant: 'Grant access',
+        count: (on: number, all: number) => `${on} of ${all} on. Changes here are saved at once.`,
         added: 'Added by you',
         remove: 'Remove',
         addLabel: 'Add a company',
-        addPlaceholder: 'A link to any of its jobs on Lever, Greenhouse or Ashby',
+        addPlaceholder: 'A link to any of its jobs on Lever, Greenhouse, Ashby, Workable or Teamtailor',
         add: 'Add',
         notRecognized:
-            'This isn’t a Lever, Greenhouse or Ashby link (jobs.lever.co/…, job-boards.greenhouse.io/…, jobs.ashbyhq.com/…).',
+            'This isn’t a Lever, Greenhouse, Ashby, Workable or Teamtailor link (jobs.lever.co/…, job-boards.greenhouse.io/…, jobs.ashbyhq.com/…, apply.workable.com/company/…, company.teamtailor.com/…).',
         already: (name: string) => `${name} is already on the list.`,
         sourceName: 'Company career sites',
-        noPermission: 'no browser permission: turn them on again in the settings, on the “Sources” tab',
+        noPermission: (services: string) =>
+            `no browser permission for ${services}: grant it in the settings, on the “Sources” tab`,
         failed: (names: string) => `no answer from ${names}`,
     },
     stages: {
@@ -154,6 +157,14 @@ export const en: Messages = {
         stale: (days: number) => `Older than ${days} days: the report would put it under “Hidden”.`,
         underpaid: (min: number) => `Below your minimum salary ($${min}/month).`,
         inReport: (tab: string) => `Already in the report: “${tab}”`,
+        follow: (name: string) => `Follow ${name}`,
+        followTitle: 'New jobs of this company from its career site will come into the report',
+        following: (name: string) => `New ${name} jobs already come from its career site.`,
+        followOff: (name: string, settings: Wrap) => [
+            `${name} is on the companies list. To get its jobs, turn on company career sites in the `,
+            settings('settings'),
+            '.',
+        ],
         openReport: (n: number) => `Open the report${n ? ` (${n} new)` : ''}`,
     },
     notify: {
@@ -386,6 +397,8 @@ export const en: Messages = {
             djinni: 'Djinni categories; the company is read from the job page, since the RSS lacks it',
             dou: 'DOU categories, and a search by name for frameworks without one (React, Vue…)',
         },
+        companiesHint: (n: number) =>
+            `Jobs straight from the career sites of ${n} companies hiring in Ukraine or remotely from Europe: they often appear there before DOU and Djinni. The browser will ask for access to their job board services; the list of companies is in the settings, on the “Sources” tab.`,
         needSearchUrl: 'A job search address is needed: djinni.co/jobs/?… or jobs.dou.ua/vacancies/?…',
         unknownDjinni: (keys: string) =>
             `Djinni doesn’t know the category ${keys}, so the feed will return every job. Copy the address from a search on the site.`,

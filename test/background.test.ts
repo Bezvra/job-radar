@@ -239,6 +239,24 @@ test('worker: company sites are asked one by one when on; without the permission
         { sourceId: 'companies', name: 'Сайти компаній', ok: true, count: 1, error: 'не відповіли Ajax Systems' },
     ])
 
+    // A service added by an update, not granted yet: its companies wait, the others are asked
+    const teamtailor = COMPANIES.find((c) => c.ats === 'teamtailor')!
+    store.settings = settings({
+        sources: [],
+        locale: 'uk',
+        companies: {
+            enabled: true,
+            off: rest.filter((c) => c !== teamtailor).map((c) => `${c.ats}:${c.slug}`),
+            added: [],
+        },
+    })
+    permissions.denied = ['https://*.teamtailor.com/*']
+    fetched.length = 0
+    const partly = await send({ type: 'refresh' })
+    assert.ok(!fetched.includes(companyApiUrl(teamtailor)))
+    assert.ok(fetched.includes(companyApiUrl(kyivstar)))
+    assert.match(partly.results[0].error, /немає дозволу браузера для Teamtailor/)
+
     permissions.granted = false
     fetched.length = 0
     const denied = await send({ type: 'refresh' })

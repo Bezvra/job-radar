@@ -34,7 +34,6 @@ interface Draft {
     tgChat: string
     locale: Settings['locale']
     sources: SourceRow[]
-    companies: Settings['companies']
     rules: RuleRow[]
 }
 
@@ -53,7 +52,6 @@ const toDraft = (s: Settings): Draft => ({
     tgChat: s.telegram.chatId,
     locale: s.locale,
     sources: s.sources.map((src) => ({ ...src, key: newKey() })),
-    companies: s.companies,
     rules: s.rules.map((r) => ({
         key: newKey(),
         label: ruleLabel(r),
@@ -78,7 +76,7 @@ const toRule = (r: RuleRow): Rule => ({
 const rowError = (message: string, tab: Tab) => Object.assign(new Error(message), { tab })
 
 /** Throws with a readable message on the first invalid row instead of saving a rule that silently never matches. */
-function fromDraft(d: Draft): Settings {
+function fromDraft(d: Draft, companies: Settings['companies']): Settings {
     d.sources.forEach((s, i) => {
         const problem = sourceProblem(s)
         if (problem) throw rowError(t.options.sourceRow(i + 1, s.name || s.url, problem), 'sources')
@@ -112,10 +110,13 @@ function fromDraft(d: Draft): Settings {
         telegram: { enabled: d.tgEnabled, botToken: d.tgToken.trim(), chatId: d.tgChat.trim() },
         locale: d.locale,
         sources,
-        companies: d.companies,
+        companies,
         rules,
     }
 }
+
+/** A loader defined once: useStorage reloads whenever its loader changes */
+const getCompanies = async () => (await getSettings()).companies
 
 const errorText = (e: unknown) => t.common.error((e as Error).message)
 
@@ -134,6 +135,10 @@ function App() {
     const [diagMsg, setDiagMsg] = useState('')
     // Not in the draft: it applies at once, and a later Save can't undo it
     const paused = useStorage(getPaused)
+    // The company sites too: the popup follows companies from another tab, and a stale draft would undo that on Save
+    const companies = useStorage(getCompanies)
+    const saveCompanies = async (value: Settings['companies']) =>
+        saveSettings({ ...(await getSettings()), companies: value })
 
     const openTab = (t: Tab) => {
         setTab(t)
@@ -166,7 +171,7 @@ function App() {
 
     const save = async (): Promise<boolean> => {
         try {
-            await saveSettings(fromDraft(draft))
+            await saveSettings(fromDraft(draft, (await getSettings()).companies))
             await chrome.runtime.sendMessage({ type: 'settings-changed' })
             // Another language: the page and its rule labels are rendered in it from scratch
             const before = locale
@@ -395,8 +400,8 @@ function App() {
                     <SourcesEditor rows={draft.sources} onChange={(rows) => set('sources', rows)} newKey={newKey} />
                 </fieldset>
             )}
-            {tab === 'sources' && (
-                <CompaniesEditor value={draft.companies} onChange={(value) => set('companies', value)} />
+            {tab === 'sources' && companies && (
+                <CompaniesEditor value={companies} onChange={(value) => void saveCompanies(value)} />
             )}
 
             {tab === 'filters' && (

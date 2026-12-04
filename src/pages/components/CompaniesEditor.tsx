@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks'
-import { COMPANIES, COMPANY_ORIGINS, companyFromUrl, companyKey } from '../../core/companies'
+import { useEffect, useState } from 'preact/hooks'
+import { ATS_LABELS, COMPANIES, COMPANY_ORIGINS, companyFromUrl, companyKey } from '../../core/companies'
 import type { Company, Settings } from '../../core/types'
 import { t } from '../../i18n'
 
@@ -10,8 +10,6 @@ interface Props {
     onChange: (value: Companies) => void
 }
 
-const atsLabel = { lever: 'Lever', greenhouse: 'Greenhouse', ashby: 'Ashby' }
-
 /**
  * The «Сайти компаній» block on the Sources tab: the switch (asking for the three APIs' optional host permissions, which
  * needs the click itself), the built-in companies to switch off one by one, and companies added by a link to a job
@@ -19,6 +17,14 @@ const atsLabel = { lever: 'Lever', greenhouse: 'Greenhouse', ashby: 'Ashby' }
 export function CompaniesEditor({ value, onChange }: Props) {
     const [link, setLink] = useState('')
     const [problem, setProblem] = useState('')
+    // On, but without access to every service (one added in an update, or taken back in Chrome's settings)
+    const [granted, setGranted] = useState(true)
+    useEffect(() => void chrome.permissions.contains({ origins: COMPANY_ORIGINS }).then(setGranted), [])
+    const grant = async () => {
+        const ok = await chrome.permissions.request({ origins: COMPANY_ORIGINS })
+        setGranted(ok)
+        if (!ok) setProblem(t.companies.denied)
+    }
     const all: Company[] = [...COMPANIES, ...value.added]
     const on = all.filter((c) => !value.off.includes(companyKey(c))).length
 
@@ -29,6 +35,7 @@ export function CompaniesEditor({ value, onChange }: Props) {
             setProblem(t.companies.denied)
             return
         }
+        if (enabled) setGranted(true)
         onChange({ ...value, enabled })
     }
     const switchCompany = (c: Company, followed: boolean) => {
@@ -58,7 +65,7 @@ export function CompaniesEditor({ value, onChange }: Props) {
                 checked={!value.off.includes(companyKey(c))}
                 onChange={(e) => switchCompany(c, e.currentTarget.checked)}
             />
-            {c.name} <span class="hint">{atsLabel[c.ats]}</span>
+            {c.name} <span class="hint">{ATS_LABELS[c.ats]}</span>
             {removable && (
                 <button class="link" title={t.companies.remove} onClick={() => remove(c)}>
                     ×
@@ -85,6 +92,11 @@ export function CompaniesEditor({ value, onChange }: Props) {
                 {t.companies.enable}
             </label>
             {!value.enabled && <div class="hint">{t.companies.permission}</div>}
+            {value.enabled && !granted && (
+                <div class="hint warn">
+                    {t.companies.missingAccess} <button onClick={() => void grant()}>{t.companies.grant}</button>
+                </div>
+            )}
             {value.enabled && (
                 <>
                     <div class="hint">{t.companies.count(on, all.length)}</div>

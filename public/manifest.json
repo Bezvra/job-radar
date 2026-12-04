@@ -10,7 +10,9 @@
     "optional_host_permissions": [
         "https://api.lever.co/*",
         "https://boards-api.greenhouse.io/*",
-        "https://api.ashbyhq.com/*"
+        "https://api.ashbyhq.com/*",
+        "https://apply.workable.com/*",
+        "https://*.teamtailor.com/*"
     ],
     "background": { "service_worker": "background.js", "type": "module" },
     "action": {

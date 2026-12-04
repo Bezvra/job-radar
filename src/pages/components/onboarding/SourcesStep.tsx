@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks'
+import { COMPANIES, COMPANY_ORIGINS } from '../../../core/companies'
 import { feedName, toFeedUrl, unknownDjinniKeywords } from '../../../core/feeds'
 import { parseRss } from '../../../core/rss'
 import { t } from '../../../i18n'
@@ -23,6 +24,9 @@ interface Props {
     /** Sites to search; a site's suggested feeds show (and are saved) only while it's ticked */
     sites: Platform[]
     onSites: (sites: Platform[]) => void
+    /** Search the company career sites too (core/companies.ts) */
+    companies: boolean
+    onCompanies: (on: boolean) => void
 }
 
 const platformOf = (f: FeedRow) => PLATFORMS.find((p) => p.label === platformLabel(f.url))?.id
@@ -38,7 +42,7 @@ async function countJobs(url: string): Promise<number> {
     return parseRss(await res.text()).length
 }
 
-export function SourcesStep({ feeds, onChange, sites, onSites }: Props) {
+export function SourcesStep({ feeds, onChange, sites, onSites, companies, onCompanies }: Props) {
     const [link, setLink] = useState('')
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
@@ -140,6 +144,27 @@ export function SourcesStep({ feeds, onChange, sites, onSites }: Props) {
                         </div>
                     )
                 })}
+                <div class={`site-block${companies ? ' is-open' : ''}`}>
+                    <label class="site-head">
+                        <input
+                            type="checkbox"
+                            checked={companies}
+                            onChange={(e) => {
+                                // Ticked only once Chrome allows the three APIs (asked from the click itself)
+                                const wanted = e.currentTarget.checked
+                                e.currentTarget.checked = companies
+                                if (!wanted) return onCompanies(false)
+                                void chrome.permissions
+                                    .request({ origins: COMPANY_ORIGINS })
+                                    .then((granted) => (granted ? onCompanies(true) : setError(t.companies.denied)))
+                            }}
+                        />
+                        <div>
+                            <strong>{t.companies.title}</strong>
+                            <div class="hint">{t.feedsStep.companiesHint(COMPANIES.length)}</div>
+                        </div>
+                    </label>
+                </div>
             </fieldset>
 
             <fieldset>

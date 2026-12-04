@@ -3,8 +3,9 @@ import { useEffect, useState } from 'preact/hooks'
 import { findJob, isFresh, isRelevant, pageToJob } from '../core/collect'
 import { jobFromPage, type PageJob, type PageSnapshot, selectorsFor, type SiteSelectors } from '../core/pageJob'
 import { belowMinSalary, formatSalary } from '../core/salary'
-import type { JobStatus } from '../core/types'
-import { getJobs, getSettings } from '../services/storage'
+import { COMPANIES, companyFromUrl, companyKey } from '../core/companies'
+import type { JobStatus, Settings } from '../core/types'
+import { getJobs, getSettings, saveSettings } from '../services/storage'
 import { useStorage } from './hooks/useStorage'
 import { t } from '../i18n'
 import { ago, applyLocale, formatWeight, platformLabel } from './utils'
@@ -110,6 +111,46 @@ async function readTab(): Promise<Read> {
     }
 }
 
+/**
+ * On a job of a company's board (Lever, Greenhouse, Ashby): follow the company, so its new jobs come with each refresh.
+ * Settings are saved here (no job changes, so no worker message); the permission for the company sites is asked on the
+ * Sources tab, since Chrome closes the popup to show its prompt
+ */
+function FollowCompany({ url, name, settings }: { url: string; name: string; settings: Settings }) {
+    const company = companyFromUrl(url)
+    if (!company) return null
+    const { companies } = settings
+    const key = companyKey(company)
+    const known = [...COMPANIES, ...companies.added].find((c) => companyKey(c) === key)
+    const label = known?.name ?? (name || company.name)
+    const followed = !!known && !companies.off.includes(key)
+    if (followed && companies.enabled) return <div class="hint">{t.popup.following(label)}</div>
+    if (followed)
+        return (
+            <div class="hint">
+                {t.popup.followOff(label, (s) => (
+                    <a href="options.html#sources" target="_blank">
+                        {s}
+                    </a>
+                ))}
+            </div>
+        )
+    const follow = () =>
+        void saveSettings({
+            ...settings,
+            companies: known
+                ? { ...companies, off: companies.off.filter((k) => k !== key) }
+                : { ...companies, added: [...companies.added, { ...company, name: label }] },
+        })
+    return (
+        <div class="actions">
+            <button title={t.popup.followTitle} onClick={follow}>
+                {t.popup.follow(label)}
+            </button>
+        </div>
+    )
+}
+
 function App() {
     const settings = useStorage(getSettings)
     const jobs = useStorage(getJobs)
@@ -195,6 +236,7 @@ function App() {
                         </span>
                     ))}
                 </div>
+                <FollowCompany url={job.url} name={job.company} settings={settings} />
                 <div class="actions">
                     {inReport ? <span class="hint">{t.popup.inReport(inReport)}</span> : null}
                     {known?.status !== 'saved' && (

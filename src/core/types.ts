@@ -57,11 +57,14 @@ export interface Settings {
     }
 }
 
-export type Ats = 'lever' | 'greenhouse' | 'ashby'
+export type Ats = 'lever' | 'greenhouse' | 'ashby' | 'workable' | 'teamtailor'
 
 export interface Company {
     ats: Ats
-    /** The company's board id in its ATS: jobs.lever.co/<slug>, job-boards.greenhouse.io/<slug>, jobs.ashbyhq.com/<slug> */
+    /**
+     * The company's board id in its ATS: jobs.lever.co/<slug>, job-boards.greenhouse.io/<slug>, jobs.ashbyhq.com/<slug>,
+     * apply.workable.com/<slug>, <slug>.teamtailor.com
+     */
     slug: string
     /** As DOU writes it where the company is there too, so its jobs join their DOU copies (see dedupeKey) */
     name: string

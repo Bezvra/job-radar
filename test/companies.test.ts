@@ -10,6 +10,7 @@ import {
     companyKey,
     followedCompanies,
     openToUkraine,
+    readBody,
 } from '../src/core/companies'
 import { withRemote } from '../src/core/jobPage'
 import type { Company, Job } from '../src/core/types'
@@ -213,4 +214,57 @@ test('companies: a title names the user’s stack by a tech they want or their d
     for (const title of ['Senior Backend Engineer', 'Senior .Net Engineer', 'Software Engineer - AI Tooling'])
         assert.ok(!titleInStack(title, rules, Object.values(DIRECTION_PATTERNS)), title)
     assert.ok(!titleInStack('Senior Frontend Engineer', RULES), 'no direction rule, no tech in the title')
+})
+
+const WORKABLE = {
+    name: 'Globaldev Group',
+    jobs: [
+        {
+            title: 'Senior Frontend Developer',
+            url: 'https://apply.workable.com/j/FED361F63B',
+            city: 'Kyiv',
+            country: 'Ukraine',
+            locations: [{ city: 'Warsaw', country: 'Poland', hidden: false }],
+            telecommuting: true,
+            published_on: '2026-10-26',
+            description: '<p>React &amp; TypeScript</p>',
+        },
+        { title: 'Algo Developer', url: 'https://apply.workable.com/j/2', city: 'Warsaw', country: 'Poland' },
+    ],
+}
+const TEAMTAILOR = `<?xml version="1.0"?><rss version="2.0" xmlns:tt="https://teamtailor.com/locations"><channel>
+<item><title>Frontend Engineer</title><description>&lt;p&gt;React, TypeScript&lt;/p&gt;</description>
+<pubDate>Mon, 26 Oct 2026 15:29:06 +0200</pubDate><link>https://careers.jooble.com/jobs/8788982-frontend-engineer</link>
+<remoteStatus>hybrid</remoteStatus><tt:locations><tt:location><tt:name>Kyiv</tt:name><tt:city>Kyiv</tt:city>
+<tt:country>Ukraine</tt:country></tt:location></tt:locations></item>
+<item><title>Sales Manager</title><description>Deals</description><pubDate>Mon, 26 Oct 2026 15:29:06 +0200</pubDate>
+<link>https://careers.jooble.com/jobs/1-sales</link><remoteStatus>none</remoteStatus><tt:locations><tt:location>
+<tt:name>Madrid</tt:name><tt:city>Madrid</tt:city><tt:country>Spain</tt:country></tt:location></tt:locations></item>
+</channel></rss>`
+
+test('companies: Workable’s JSON and Teamtailor’s RSS become jobs too', () => {
+    const [wk, ...wkRest] = companyJobs(company('workable', 'globaldevgroup', 'Globaldev Group'), WORKABLE)
+    assert.equal(wkRest.length, 0, 'Warsaw only is out')
+    assert.equal(wk.url, 'https://apply.workable.com/j/FED361F63B')
+    assert.equal(wk.publishedAt, '2026-10-26T00:00:00.000Z')
+    assert.match(wk.description, /^Location: Kyiv, Ukraine; Warsaw, Poland\nReact & TypeScript/)
+    assert.ok(wk.description.endsWith(withRemote('')))
+
+    const tt = companyJobs(company('teamtailor', 'jooble', 'Jooble'), readBody('teamtailor', TEAMTAILOR))
+    assert.deepEqual(
+        tt.map((j) => j.title),
+        ['Frontend Engineer'],
+    )
+    assert.equal(tt[0].url, 'https://careers.jooble.com/jobs/8788982-frontend-engineer')
+    assert.match(tt[0].description, /^Location: Kyiv, Kyiv, Ukraine · Hybrid\nReact, TypeScript$/)
+    assert.equal(tt[0].publishedAt, '2026-10-26T13:29:06.000Z')
+
+    assert.equal(companyFromUrl('https://apply.workable.com/devpro/j/DB94505679/')?.slug, 'devpro')
+    assert.equal(companyFromUrl('https://apply.workable.com/j/DB94505679'), null, 'a short link names no company')
+    assert.equal(companyFromUrl('https://jooble.teamtailor.com/jobs/8788982-x')?.slug, 'jooble')
+    assert.equal(companyFromUrl('https://aplayers.na.teamtailor.com/jobs')?.slug, 'aplayers.na')
+    assert.equal(
+        companyApiUrl({ ats: 'teamtailor', slug: 'aplayers.na', name: 'A' }),
+        'https://aplayers.na.teamtailor.com/jobs.rss',
+    )
 })

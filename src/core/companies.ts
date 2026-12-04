@@ -1,7 +1,7 @@
 import { MAX_DESCRIPTION } from './defaults'
 import { withRemote } from './jobPage'
 import type { Normalized } from './normalize'
-import { decodeEntities, stripHtml } from './rss'
+import { decodeEntities, parseRss, stripHtml } from './rss'
 import type { Ats, Company, Settings } from './types'
 
 export type { Ats, Company }
@@ -17,11 +17,22 @@ export type { Ats, Company }
 export const COMPANIES_SOURCE_ID = 'companies'
 
 /** What the worker needs to ask the three APIs; optional, asked for when the user turns the companies on */
-export const COMPANY_ORIGINS = [
-    'https://api.lever.co/*',
-    'https://boards-api.greenhouse.io/*',
-    'https://api.ashbyhq.com/*',
-]
+export const ATS_ORIGINS: Record<Ats, string> = {
+    lever: 'https://api.lever.co/*',
+    greenhouse: 'https://boards-api.greenhouse.io/*',
+    ashby: 'https://api.ashbyhq.com/*',
+    workable: 'https://apply.workable.com/*',
+    teamtailor: 'https://*.teamtailor.com/*',
+}
+export const COMPANY_ORIGINS = Object.values(ATS_ORIGINS)
+
+export const ATS_LABELS: Record<Ats, string> = {
+    lever: 'Lever',
+    greenhouse: 'Greenhouse',
+    ashby: 'Ashby',
+    workable: 'Workable',
+    teamtailor: 'Teamtailor',
+}
 
 /**
  * Companies that hire in Ukraine or remotely from Europe, checked against their boards in December 2026: Ukrainian
@@ -53,6 +64,17 @@ export const COMPANIES: Company[] = [
     { ats: 'ashby', slug: 'universe', name: 'Universe' },
     { ats: 'ashby', slug: 'RiseGuide', name: 'RiseGuide' },
     { ats: 'ashby', slug: 'obrio', name: 'OBRIO' },
+    { ats: 'workable', slug: 'raiffeisen-ukraine', name: 'Raiffeisen Bank' },
+    { ats: 'workable', slug: 'devpro', name: 'Dev.Pro' },
+    { ats: 'workable', slug: 'globaldevgroup', name: 'Globaldev Group' },
+    { ats: 'workable', slug: 'supportyourapp', name: 'SupportYourApp' },
+    { ats: 'workable', slug: 'flosum', name: 'Flosum' },
+    { ats: 'workable', slug: 'elvtrcom', name: 'ELVTR' },
+    { ats: 'teamtailor', slug: 'jooble', name: 'Jooble' },
+    { ats: 'teamtailor', slug: 'headway', name: 'Headway Inc' },
+    { ats: 'teamtailor', slug: 'everymatrix', name: 'EveryMatrix LTD' },
+    { ats: 'teamtailor', slug: 'avenga', name: 'Avenga' },
+    { ats: 'teamtailor', slug: 'gloriumtech', name: 'Glorium Technologies' },
     // International, with remote roles open to Ukraine or Europe
     { ats: 'greenhouse', slug: 'canonical', name: 'Canonical' },
     { ats: 'greenhouse', slug: 'doitintl', name: 'DoiT' },
@@ -80,8 +102,16 @@ export function companyApiUrl(c: Company): string {
             return `https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`
         case 'ashby':
             return `https://api.ashbyhq.com/posting-api/job-board/${slug}?includeCompensation=true`
+        case 'workable':
+            return `https://apply.workable.com/api/v1/widget/accounts/${slug}?details=true`
+        case 'teamtailor':
+            // A region's boards live under it: <slug>.na.teamtailor.com, kept in the slug as «slug.na»
+            return `https://${c.slug.replace(/[^a-z0-9.-]/gi, '')}.teamtailor.com/jobs.rss`
     }
 }
+
+/** A board's answer as companyJobs reads it: Teamtailor's RSS as text, the others' JSON parsed */
+export const readBody = (ats: Ats, text: string): unknown => (ats === 'teamtailor' ? text : JSON.parse(text))
 
 /** "ruby-labs" → "Ruby Labs": a name for a company added by a link, until it shows its own */
 const nameFromSlug = (slug: string) =>
@@ -110,6 +140,9 @@ export function companyFromUrl(link: string): Company | null {
     if (host === 'job-boards.greenhouse.io' || host === 'boards.greenhouse.io')
         return make('greenhouse', first === 'embed' ? u.searchParams.get('for') : first)
     if (host === 'jobs.ashbyhq.com') return make('ashby', first)
+    // apply.workable.com/<slug>/j/<code>; a bare /j/<code> link doesn't name the company
+    if (host === 'apply.workable.com') return first === 'j' || first === 'api' ? null : make('workable', first)
+    if (host.endsWith('.teamtailor.com')) return make('teamtailor', host.slice(0, -'.teamtailor.com'.length))
     return null
 }
 
@@ -192,7 +225,45 @@ function readBoard(ats: Ats, data: any): CompanyJob[] {
                     text: String(j.descriptionPlain ?? ''),
                     salary: j.compensation?.scrapeableCompensationSalarySummary ?? undefined,
                 }))
+        case 'workable':
+            return (data?.jobs ?? []).map((j: any) => ({
+                title: String(j.title ?? ''),
+                url: String(j.url ?? j.shortlink ?? ''),
+                places: [
+                    [j.city, j.country].filter(Boolean).join(', '),
+                    ...(j.locations ?? [])
+                        .filter((l: any) => !l.hidden)
+                        .map((l: any) => [l.city, l.country].filter(Boolean).join(', ')),
+                ].filter(Boolean),
+                remote: j.telecommuting === true,
+                publishedAt: iso(j.published_on ?? j.created_at),
+                text: htmlText(j.description ?? ''),
+            }))
+        case 'teamtailor':
+            return typeof data === 'string' ? readTeamtailor(data) : []
     }
+}
+
+/** Teamtailor's RSS: the usual items, with the places and remote status in its own tags */
+function readTeamtailor(xml: string): CompanyJob[] {
+    const blocks = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1])
+    return parseRss(xml).map((item, i) => {
+        const block = blocks[i] ?? ''
+        const status = block.match(/<remoteStatus>([^<]*)<\/remoteStatus>/)?.[1] ?? ''
+        const places = [...block.matchAll(/<tt:location>([\s\S]*?)<\/tt:location>/g)].map((m) => {
+            const field = (name: string) => m[1].match(new RegExp(`<tt:${name}>([^<]*)</tt:${name}>`))?.[1] ?? ''
+            return [field('name'), field('city'), field('country')].filter(Boolean).join(', ')
+        })
+        return {
+            title: item.title,
+            url: item.link,
+            places,
+            remote: status === 'fully',
+            workplace: status === 'hybrid' ? 'Hybrid' : undefined,
+            publishedAt: iso(item.pubDate),
+            text: htmlText(item.description),
+        }
+    })
 }
 
 /**

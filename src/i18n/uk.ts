@@ -102,22 +102,25 @@ export const uk = {
     },
     companies: {
         title: 'Сайти компаній',
-        hint: 'Вакансії прямо зі сторінок кар’єри компаній (через Lever, Greenhouse та Ashby): тільки ті, що відкриті для України чи віддалено з Європи, і тільки ті, що проходять твої фільтри. Частини з них немає на DOU та Djinni.',
+        hint: 'Вакансії прямо зі сторінок кар’єри компаній (через Lever, Greenhouse, Ashby, Workable та Teamtailor): тільки ті, що відкриті для України чи віддалено з Європи, і тільки ті, що проходять твої фільтри. Частини з них немає на DOU та Djinni.',
         enable: 'Шукати вакансії на сайтах компаній',
         permission:
-            'Браузер попросить дозвіл на api.lever.co, boards-api.greenhouse.io та api.ashbyhq.com: розширення лише читає звідти списки вакансій.',
+            'Браузер попросить дозвіл на сервіси вакансій Lever, Greenhouse, Ashby, Workable та Teamtailor: розширення лише читає звідти списки вакансій.',
         denied: 'Без дозволу браузера розширення не може читати сайти компаній.',
-        count: (on: number, all: number) => `Увімкнено ${on} з ${all}`,
+        missingAccess: 'Для частини компаній бракує дозволу браузера (нові сервіси вакансій після оновлення):',
+        grant: 'Дати доступ',
+        count: (on: number, all: number) => `Увімкнено ${on} з ${all}. Зміни тут зберігаються одразу.`,
         added: 'Додані тобою',
         remove: 'Прибрати',
         addLabel: 'Додати компанію',
-        addPlaceholder: 'Посилання на будь-яку її вакансію на Lever, Greenhouse чи Ashby',
+        addPlaceholder: 'Посилання на будь-яку її вакансію на Lever, Greenhouse, Ashby, Workable чи Teamtailor',
         add: 'Додати',
         notRecognized:
-            'Це не посилання Lever, Greenhouse чи Ashby (jobs.lever.co/…, job-boards.greenhouse.io/…, jobs.ashbyhq.com/…).',
+            'Це не посилання Lever, Greenhouse, Ashby, Workable чи Teamtailor (jobs.lever.co/…, job-boards.greenhouse.io/…, jobs.ashbyhq.com/…, apply.workable.com/компанія/…, компанія.teamtailor.com/…).',
         already: (name: string) => `${name} вже є в списку.`,
         sourceName: 'Сайти компаній',
-        noPermission: 'немає дозволу браузера: увімкни їх ще раз у налаштуваннях, на вкладці «Джерела»',
+        noPermission: (services: string) =>
+            `немає дозволу браузера для ${services}: дай доступ у налаштуваннях, на вкладці «Джерела»`,
         failed: (names: string) => `не відповіли ${names}`,
     },
     stages: {
@@ -157,6 +160,14 @@ export const uk = {
         stale: (days: number) => `Старша за ${days} дн — у звіті така пішла б у «Сховані».`,
         underpaid: (min: number) => `Нижче бажаної зарплати ($${min}/міс).`,
         inReport: (tab: string) => `Уже у звіті: «${tab}»`,
+        follow: (name: string) => `Стежити за ${name}`,
+        followTitle: 'Нові вакансії цієї компанії з її сайту кар’єри потраплятимуть у звіт',
+        following: (name: string) => `Нові вакансії ${name} вже приходять з її сайту кар’єри.`,
+        followOff: (name: string, settings: Wrap) => [
+            `${name} у списку компаній. Щоб її вакансії приходили, увімкни сайти компаній у `,
+            settings('налаштуваннях'),
+            '.',
+        ],
         openReport: (n: number) => `Відкрити звіт${n ? ` (${n} нових)` : ''}`,
     },
     notify: {
@@ -388,6 +399,8 @@ export const uk = {
             djinni: 'Категорії Djinni; компанію беремо зі сторінки вакансії, бо в RSS її немає',
             dou: 'Категорії DOU, а для фреймворків без категорії (React, Vue…) — пошук за назвою',
         },
+        companiesHint: (n: number) =>
+            `Вакансії прямо з сайтів кар’єри ${n} компаній, що наймають в Україні чи віддалено з Європи: часто там вони з’являються раніше, ніж на DOU та Djinni. Браузер попросить дозвіл на їхні сервіси вакансій; список компаній — у налаштуваннях, на вкладці «Джерела».`,
         needSearchUrl: 'Потрібне посилання на пошук вакансій: djinni.co/jobs/?… або jobs.dou.ua/vacancies/?…',
         unknownDjinni: (keys: string) =>
             `Djinni не знає категорії ${keys}, тож фід віддаватиме всі вакансії підряд. Скопіюй посилання з пошуку на сайті.`,
