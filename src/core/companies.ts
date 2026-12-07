@@ -49,7 +49,6 @@ export const COMPANIES: Company[] = [
     { ats: 'lever', slug: 'agiliway', name: 'Agiliway' },
     { ats: 'greenhouse', slug: 'nix', name: 'N-iX' },
     { ats: 'greenhouse', slug: 'boosta', name: 'Boosta' },
-    { ats: 'greenhouse', slug: 'innovecs', name: 'Innovecs' },
     { ats: 'greenhouse', slug: 'justanswer', name: 'Pearl (JustAnswer)' },
     { ats: 'greenhouse', slug: 'pindropsecurity', name: 'Pindrop' },
     { ats: 'greenhouse', slug: 'wargamingen', name: 'Wargaming' },
