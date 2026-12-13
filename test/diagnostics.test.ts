@@ -68,6 +68,25 @@ test('diagnostics: an earlier failed run is shown under the last one, unless it 
     assert.ok(!same.includes('Last failed run'))
 })
 
+test('diagnostics: a run that started after the last saved one is shown as unfinished', () => {
+    const at = (minutesAgo: number) => new Date(NOW.getTime() - minutesAgo * 60_000).toISOString()
+    const lastRun = { at: at(250), results: [], newRelevant: 0 }
+    const base = {
+        version: '0.6.5',
+        userAgent: 'Chrome/155',
+        browserLanguage: 'en-US',
+        settings: SETTINGS,
+        jobs: {},
+        lastRun,
+        alarm: null,
+        now: NOW,
+    }
+    const text = diagnostics({ ...base, runStarted: at(100) })
+    assert.ok(text.includes(`Unfinished run: started ${at(100)} (100 min ago), still running or stopped before saving`))
+    assert.ok(!diagnostics({ ...base, runStarted: lastRun.at }).includes('Unfinished'), 'it saved')
+    assert.ok(!diagnostics(base).includes('Unfinished'), 'from before this was recorded')
+})
+
 test('feedback: a bug report opens the issue form with the diagnostics filled in', () => {
     const url = new URL(issueUrl('bug', 'IT Job Radar 0.4.6\nLast run: never'))
     assert.equal(url.origin + url.pathname, 'https://github.com/Bezvra/job-radar/issues/new')

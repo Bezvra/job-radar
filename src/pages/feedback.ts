@@ -1,14 +1,15 @@
 import { diagnostics } from '../core/diagnostics'
 import { issueUrl } from '../core/feedback'
-import { getJobs, getLastFailedRun, getLastRun, getPaused, getSettings } from '../services/storage'
+import { getJobs, getLastFailedRun, getLastRun, getPaused, getRunStarted, getSettings } from '../services/storage'
 
 /** The diagnostics report (core/diagnostics.ts) from what's stored now */
 export async function collectDiagnostics(): Promise<string> {
-    const [settings, jobs, lastRun, lastFailedRun, alarm, paused] = await Promise.all([
+    const [settings, jobs, lastRun, lastFailedRun, runStarted, alarm, paused] = await Promise.all([
         getSettings(),
         getJobs(),
         getLastRun(),
         getLastFailedRun(),
+        getRunStarted(),
         chrome.alarms.get('job-radar-refresh'),
         getPaused(),
     ])
@@ -20,6 +21,7 @@ export async function collectDiagnostics(): Promise<string> {
         jobs,
         lastRun,
         lastFailedRun,
+        runStarted,
         alarm: alarm ?? null,
         paused,
     })

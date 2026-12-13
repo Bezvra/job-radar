@@ -16,6 +16,8 @@ export interface DiagnosticsInput {
     lastRun: Run | null
     /** The latest run with a failed source; shown when it isn't the last run */
     lastFailedRun?: Run | null
+    /** When the latest refresh started; a later time than the last run's means it never saved */
+    runStarted?: string | null
     alarm: { scheduledTime: number; periodInMinutes?: number } | null
     paused?: boolean
     now?: Date
@@ -33,6 +35,7 @@ export function diagnostics(d: DiagnosticsInput): string {
     const ago = (at: string) => `${minutes(now.getTime() - Date.parse(at))} ago`
     const results = (run: Run) =>
         run.results.map((r) => `  ${r.ok ? 'ok ' : 'ERR'} ${r.name}: ${r.count}${r.error ? ` (${r.error})` : ''}`)
+    const unfinished = d.runStarted && d.runStarted !== d.lastRun?.at ? d.runStarted : null
     const failed = d.lastFailedRun && d.lastFailedRun.at !== d.lastRun?.at ? d.lastFailedRun : null
     const byStatus: Record<string, number> = {}
     for (const j of Object.values(d.jobs)) byStatus[j.status] = (byStatus[j.status] ?? 0) + 1
@@ -66,6 +69,9 @@ export function diagnostics(d: DiagnosticsInput): string {
             ? `Last run: ${d.lastRun.at} (${ago(d.lastRun.at)}), ${d.lastRun.newRelevant} new relevant`
             : 'Last run: never',
         ...(d.lastRun ? results(d.lastRun) : []),
+        ...(unfinished
+            ? [`Unfinished run: started ${unfinished} (${ago(unfinished)}), still running or stopped before saving`]
+            : []),
         ...(failed ? [`Last failed run: ${failed.at} (${ago(failed.at)})`, ...results(failed)] : []),
         '',
         `Jobs: ${Object.keys(d.jobs).length} (${

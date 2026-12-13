@@ -146,6 +146,43 @@ test('worker: a feed failing twice is reported and kept as the last failed run; 
     assert.deepEqual(store.lastFailedRun, log)
 })
 
+test('worker: a Telegram message that got no response is sent once more; a timeout isn’t, nor a second failure', async () => {
+    const api = 'https://api.telegram.org/bot1:abc/sendMessage'
+    store.settings = settings({ telegram: { enabled: true, botToken: '1:abc', chatId: '42' } })
+    responses.set(api, '{"ok":true}')
+    const sends = () => fetched.filter((u) => u === api).length
+
+    responses.set(source('React.js').url, feed(1))
+    networkErrors.set(api, [offline()])
+    const run = await send({ type: 'refresh' })
+    assert.equal(run.newRelevant, 1)
+    assert.equal(sends(), 2, 'sent again after "Failed to fetch"')
+    assert.ok(!run.results.some((r: { sourceId: string }) => r.sourceId === 'telegram'))
+
+    // The message may have gone out before a timeout: not sent twice
+    fetched.length = 0
+    responses.set(source('React.js').url, feed(1, 2))
+    networkErrors.set(api, [timedOut()])
+    const late = await send({ type: 'refresh' })
+    assert.equal(sends(), 1)
+    assert.match(late.results.at(-1).error, /TimeoutError/)
+
+    fetched.length = 0
+    responses.set(source('React.js').url, feed(1, 2, 3))
+    networkErrors.set(api, [offline(), offline()])
+    const failed = await send({ type: 'refresh' })
+    assert.equal(sends(), 2)
+    assert.deepEqual(store.lastFailedRun, failed, 'a failed send is kept as the last failed run')
+})
+
+test('worker: a refresh records when it started, the same time as its saved run', async () => {
+    store.settings = settings()
+    responses.set(source('React.js').url, feed(1))
+    const run = await send({ type: 'refresh' })
+    assert.equal(store.runStarted, run.at)
+    assert.equal((store.lastRun as { at: string }).at, run.at)
+})
+
 test('worker: a refresh waits while the browser is offline, and gives up after a minute', async () => {
     store.settings = settings({ sources: [source('React.js')] })
     responses.set(source('React.js').url, feed(1))

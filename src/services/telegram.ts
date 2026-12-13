@@ -64,7 +64,16 @@ export function parseCallback(data: string | undefined): { status: Job['status']
     return m ? { status: ACTIONS[m[1] as Action], key: m[2] } : null
 }
 
-async function call(token: string, method: string, body: unknown, signal?: AbortSignal) {
+/**
+ * A hung request would hold what waits for it forever: the refresh sending its jobs (and so every later refresh, since
+ * the worker is kept alive meanwhile) or the polling loop answering a button
+ */
+const TIMEOUT = 30_000
+
+/** Before sending a message again that got no response */
+const RETRY_PAUSE = 5000
+
+async function call(token: string, method: string, body: unknown, signal = AbortSignal.timeout(TIMEOUT)) {
     const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -80,9 +89,20 @@ export async function sendJobs(jobs: Job[], settings: Settings): Promise<number>
     const { enabled, botToken, chatId } = settings.telegram
     if (!enabled || !botToken || !chatId || !jobs.length) return 0
 
+    // Right after wake from sleep the first request often fails before reaching Telegram ("Failed to fetch"): try it
+    // once more. Not after a timeout, when the message may have been sent and only the answer was lost
+    const send = async (message: object) => {
+        try {
+            return await call(botToken, 'sendMessage', message)
+        } catch (e) {
+            if (!(e instanceof TypeError)) throw e
+            await new Promise((r) => setTimeout(r, RETRY_PAUSE))
+            return call(botToken, 'sendMessage', message)
+        }
+    }
     const top = [...jobs].sort((a, b) => b.score - a.score).slice(0, MAX_PER_RUN)
     for (const j of top) {
-        await call(botToken, 'sendMessage', {
+        await send({
             chat_id: chatId,
             text: formatJob(j),
             parse_mode: 'HTML',
@@ -92,7 +112,7 @@ export async function sendJobs(jobs: Job[], settings: Settings): Promise<number>
         await new Promise((r) => setTimeout(r, 400))
     }
     if (jobs.length > top.length) {
-        await call(botToken, 'sendMessage', {
+        await send({
             chat_id: chatId,
             text: t.telegram.more(jobs.length - top.length),
         })

@@ -5,6 +5,7 @@ import {
     getJobs,
     saveJobs,
     saveLastRun,
+    saveRunStarted,
     savePaused,
     saveSettings,
     type RunLog,
@@ -370,6 +371,7 @@ async function refresh(): Promise<RunLog> {
     applyLocale(settings)
     const jobs = await getJobs()
     const log: RunLog = { at: new Date().toISOString(), results: [], newRelevant: 0 }
+    await saveRunStarted(log.at) // a run that never saves shows in diagnostics
 
     const addedIds: string[] = []
     const changedIds = new Set<string>()

@@ -43,6 +43,19 @@ export async function getLastFailedRun(): Promise<RunLog | null> {
     return (lastFailedRun as RunLog) ?? null
 }
 
+/**
+ * When the latest refresh started: the same time as its `lastRun.at` once it saves, so a later one means a run that is
+ * still going or was stopped before saving (the worker killed mid-run, e.g. by sleep), which diagnostics show
+ */
+export async function getRunStarted(): Promise<string | null> {
+    const { runStarted } = await chrome.storage.local.get('runStarted')
+    return (runStarted as string) ?? null
+}
+
+export async function saveRunStarted(at: string): Promise<void> {
+    await chrome.storage.local.set({ runStarted: at })
+}
+
 /** Scheduled refreshes are off while paused (the user's «Пауза»); a refresh asked for by hand still runs */
 export async function getPaused(): Promise<boolean> {
     const { paused } = await chrome.storage.local.get('paused')
