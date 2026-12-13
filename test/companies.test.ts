@@ -13,6 +13,7 @@ import {
     readBody,
 } from '../src/core/companies'
 import { withRemote } from '../src/core/jobPage'
+import { postingKey } from '../src/core/normalize'
 import type { Company, Job } from '../src/core/types'
 import { DIRECTION_PATTERNS } from '../src/core/profile'
 import { titleInStack } from '../src/core/scoring'
@@ -88,9 +89,9 @@ test('companies: each board becomes feed-like jobs, only those open to Ukraine',
 
     const gh = companyJobs(company('greenhouse', 'nix', 'N-iX'), GREENHOUSE)
     assert.deepEqual(
-        gh.map((j) => j.url),
-        ['https://careers.n-ix.com/jobs/4989904101'],
-        'no query in the URL (its id); a remote job for the US only is left out',
+        gh.map((j) => [j.id, j.url]),
+        [['https://careers.n-ix.com/jobs/4989904101', 'https://careers.n-ix.com/jobs/4989904101?gh_jid=4989904101']],
+        'the id without the query, the link with it (N-iX answers 404 without); the US-only job is left out',
     )
     assert.match(gh[0].description, /React & TypeScript, Next\.js/, 'Greenhouse escapes its HTML once more')
 
@@ -134,6 +135,45 @@ test('companies: a link to a job names its board; the list and the switches deci
     assert.ok(!followed.includes(COMPANIES[0]) && followed.includes(added))
     assert.deepEqual(followedCompanies({ companies: { ...companies, enabled: false } }), [])
     assert.equal(new Set(COMPANIES.map(companyKey)).size, COMPANIES.length, 'no company listed twice')
+})
+
+test('companies: a job stored with a link the site no longer opens takes the board’s link, and stays the same job', () => {
+    const nix = company('greenhouse', 'nix', 'N-iX')
+    const jobs: Record<string, Job> = {}
+    const [job] = mergeCompany(jobs, nix, GREENHOUSE, SETTINGS, NOW).added
+    // As an earlier version stored it: the query cut, so careers.n-ix.com answered 404
+    job.url = job.id
+    job.status = 'saved'
+    const { added, changed } = mergeCompany(jobs, nix, GREENHOUSE, SETTINGS, NOW)
+    assert.deepEqual([added, changed], [[], []], 'not a new job, nor a changed one')
+    assert.equal(jobs[job.id].url, 'https://careers.n-ix.com/jobs/4989904101?gh_jid=4989904101')
+    assert.equal(jobs[job.id].status, 'saved')
+    assert.equal(jobs[job.id].alternates, undefined)
+
+    // The popup's canonical URL (no query) still finds it
+    assert.equal(postingKey('https://careers.n-ix.com/jobs/4989904101'), postingKey(jobs[job.id].url))
+})
+
+test('companies: an Ashby job is remote by its workplaceType; isRemote, set on hybrid jobs too, only without one', () => {
+    const preply = company('ashby', 'preply', 'Preply')
+    const job = (more: object) => companyJobs(preply, { jobs: [{ ...ASHBY.jobs[0], ...more }] })[0].description
+    const remote = withRemote('')
+    assert.ok(!job({ isRemote: true, workplaceType: 'Hybrid' }).endsWith(remote), 'hybrid, as the page says')
+    assert.match(job({ isRemote: true, workplaceType: 'Hybrid' }), /· Hybrid\n/)
+    assert.ok(job({ isRemote: false, workplaceType: 'Remote' }).endsWith(remote))
+    assert.ok(job({ isRemote: true, workplaceType: undefined }).endsWith(remote))
+    assert.ok(!job({ isRemote: false, workplaceType: undefined }).endsWith(remote))
+
+    // Stored as remote by an earlier version: the next refresh makes it hybrid, quietly (the posting didn't change)
+    const jobs: Record<string, Job> = {}
+    const hybrid = { jobs: [{ ...ASHBY.jobs[0], isRemote: true }] }
+    const [stored] = mergeCompany(jobs, preply, hybrid, SETTINGS, NOW).added
+    stored.description = withRemote(stored.description)
+    stored.feedHash = 'old'
+    const { changed } = mergeCompany(jobs, preply, hybrid, SETTINGS, NOW)
+    assert.deepEqual(changed, [])
+    assert.ok(!jobs[stored.id].description.endsWith(remote))
+    assert.equal(jobs[stored.id].changed, undefined)
 })
 
 test('companies: only developer jobs in the user’s stack that pass the filters are added; a DOU copy joins them', () => {

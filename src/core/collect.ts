@@ -81,8 +81,9 @@ export function updateJob(job: Job, it: Normalized, hash: string, settings: Sett
     Object.assign(job, {
         title: it.title,
         url: it.url,
-        // The page's remote flag still holds (it isn't fetched again)
-        description: job.description.endsWith(REMOTE_TAIL) ? withRemote(it.description) : it.description,
+        // The page's remote flag still holds (it isn't fetched again); a company board's comes with its text each time
+        description:
+            job.pageChecked && job.description.endsWith(REMOTE_TAIL) ? withRemote(it.description) : it.description,
         company: it.company || job.company,
         publishedAt: it.publishedAt ?? job.publishedAt,
         feedHash: hash,
@@ -172,6 +173,7 @@ function mergeItems(
             addAlternate(existing, it.url)
             // Only this site's copy can tell whether this site changed it (not a DOU copy of a Djinni job)
             if (samePosting && postingKey(samePosting.url) === postingKey(it.url)) {
+                samePosting.url = it.url // the latest link: one stored before N-iX's got its ?gh_jid= back answered 404
                 // A job seen before hashes existed, or saved from the popup: this version is the one to compare with
                 if (!samePosting.feedHash) samePosting.feedHash = hash
                 else if (samePosting.feedHash !== hash && updateJob(samePosting, it, hash, settings, now))

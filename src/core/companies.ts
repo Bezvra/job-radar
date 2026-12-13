@@ -217,7 +217,9 @@ function readBoard(ats: Ats, data: any): CompanyJob[] {
                     title: String(j.title ?? ''),
                     url: String(j.jobUrl ?? ''),
                     places: [j.location, ...(j.secondaryLocations ?? []).map((l: any) => l.location)].filter(Boolean),
-                    remote: j.isRemote === true || j.workplaceType === 'Remote',
+                    // The format is workplaceType; isRemote is set on hybrid jobs too (all 109 of Preply's), so it only
+                    // counts when there's none
+                    remote: j.workplaceType ? j.workplaceType === 'Remote' : j.isRemote === true,
                     workplace:
                         j.workplaceType === 'Hybrid' ? 'Hybrid' : j.workplaceType === 'OnSite' ? 'On-site' : undefined,
                     publishedAt: iso(j.publishedAt),
@@ -278,12 +280,13 @@ export function companyJobs(company: Company, data: unknown): Normalized[] {
             const where = [...new Set(j.places)].join('; ')
             const head = [j.salary, `Location: ${[where, j.workplace].filter(Boolean).join(' · ')}`].filter(Boolean)
             const description = [...head, j.text].join('\n')
-            const url = j.url.replace(/[?#].*$/, '').replace(/\/$/, '')
             return {
-                id: url,
+                // The id without the query, the link as the board gives it: N-iX's careers site (Greenhouse) answers
+                // 404 without its ?gh_jid=
+                id: j.url.replace(/[?#].*$/, '').replace(/\/$/, ''),
                 title: j.title.trim(),
                 company: company.name,
-                url,
+                url: j.url.replace(/#.*$/, ''),
                 // Cut before the «Remote» line, so the cut can't take it
                 description: j.remote
                     ? withRemote(description.slice(0, MAX_DESCRIPTION - 20))

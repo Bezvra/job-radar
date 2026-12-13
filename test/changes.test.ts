@@ -124,6 +124,7 @@ test('a change is told only by the feed’s own text: not by jobs stored before 
     const checked = stored('seen')
     checked[OLD_ID].description = withRemote(checked[OLD_ID].description)
     checked[OLD_ID].company = 'Agroplace'
+    checked[OLD_ID].pageChecked = true // as checkJobPages leaves it
     assert.deepEqual(mergeFeed(checked, feed(before), 'djinni-react', SETTINGS, NOW).changed, [])
     mergeFeed(checked, feed(after), 'djinni-react', SETTINGS, NOW)
     assert.ok(checked[OLD_ID].description.endsWith(withRemote('')), 'the page’s remote flag still holds')

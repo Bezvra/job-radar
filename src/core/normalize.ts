@@ -43,7 +43,7 @@ function canonicalUrl(link: string): string {
 /**
  * One posting whatever its URL says around the number: Djinni puts the title in the slug, so a renamed job comes back
  * under a new URL (/jobs/857600-frontend-engineer-react-next-js → /jobs/857600-ai-native-frontend-engineer-…), and DOU
- * puts the company's. Other URLs are their own key
+ * puts the company's. Other URLs are their own key, without the query
  */
 export function postingKey(url: string): string {
     try {
@@ -55,7 +55,9 @@ export function postingKey(url: string): string {
                 : host === 'jobs.dou.ua'
                   ? u.pathname.match(/\/vacancies\/(\d+)/)?.[1]
                   : undefined
-        return number ? `${host}#${number}` : url
+        // Other sites: the address without its query (a company board's ?gh_jid=, which its link needs but the
+        // popup's canonical URL drops) or hash
+        return number ? `${host}#${number}` : `${u.origin}${u.pathname}`.replace(/\/$/, '')
     } catch {
         return url
     }
