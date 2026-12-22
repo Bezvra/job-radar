@@ -130,12 +130,26 @@ export function scoreJob(title: string, description: string, rules: Rule[], opti
     return { score: Math.max(0, Math.min(100, total)), reasons, neutral }
 }
 
+/** End-to-end tools a tester's job is built on; Jest/Vitest and Testing Library are a developer's unit tests */
+const TESTER_TECHS = new Set(['playwright', 'cypress', 'selenium'])
+
+/** A tester's title: «Senior Automation QA Engineer (Playwright, TypeScript)», «Automation QC», «SDET» */
+const QA_TITLE =
+    /\b(qa|qc|sdet|aqa|tester|testing|test automation|automation test\w*|quality (assurance|control|engineer\w*))\b|тестувальн|тестировщ/i
+
 /**
  * Whether the title names the user's stack: a tech they want (a positively weighted tech rule) or one of `patterns`
- * (the wizard's direction rule, «front-end…»). What a feed's category does on Djinni, for jobs that come without one
+ * (the wizard's direction rule, «front-end…»). What a feed's category does on Djinni, for jobs that come without one.
+ * A tester's title names a developer's stack too (TypeScript, Playwright), so it counts only for a user who wants a
+ * tester's tool (`TESTER_TECHS`) and has no developer's direction: a frontend CV lists Jest or Playwright as well
  */
 export function titleInStack(title: string, rules: Rule[], patterns: string[] = []): boolean {
     const { ruleTechs } = analyzeRules(rules)
+    if (QA_TITLE.test(title)) {
+        const developer = rules.some((rule) => rule.weight > 0 && patterns.includes(rule.pattern))
+        const tester = rules.some((rule, i) => rule.weight > 0 && ruleTechs[i].some((x) => TESTER_TECHS.has(x.id)))
+        if (developer || !tester) return false
+    }
     return rules.some((rule, i) => {
         if (rule.weight <= 0 || (!ruleTechs[i].length && !patterns.includes(rule.pattern))) return false
         const unless = rule.unless ? compile(rule.unless) : null

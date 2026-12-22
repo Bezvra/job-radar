@@ -251,8 +251,32 @@ test('companies: a title names the user’s stack by a tech they want or their d
     const rules = [...RULES, { pattern: DIRECTION_PATTERNS.frontend, weight: 10, label: 'Frontend', titleOnly: true }]
     for (const title of ['Senior Frontend Engineer', 'React Developer', 'Senior Full Stack Engineer (React / Python)'])
         assert.ok(titleInStack(title, rules, Object.values(DIRECTION_PATTERNS)), title)
-    for (const title of ['Senior Backend Engineer', 'Senior .Net Engineer', 'Software Engineer - AI Tooling'])
+    for (const title of [
+        'Senior Backend Engineer',
+        'Senior .Net Engineer',
+        'Software Engineer - AI Tooling',
+        // A tester's job naming the user's stack
+        'Senior Automation QA Engineer (Playwright, TypeScript, AI)',
+        'Automation QC (Senior), TypeScript',
+        'SDET (React)',
+    ])
         assert.ok(!titleInStack(title, rules, Object.values(DIRECTION_PATTERNS)), title)
+    // A frontend developer whose CV lists Jest and Playwright (QA techs) still isn't a tester
+    const qa = [...rules, { pattern: '\\bplaywright\\b', weight: 10, label: 'Playwright' }]
+    assert.ok(
+        !titleInStack('Senior Automation QA Engineer (Playwright, TypeScript)', qa, Object.values(DIRECTION_PATTERNS)),
+    )
+    // Without a direction, Jest alone (a developer's unit tests) doesn't make a tester either
+    const jest = [{ pattern: '\\bjest\\b|\\bvitest\\b', weight: 5, label: 'Jest/Vitest' }]
+    assert.ok(!titleInStack('Senior QA Engineer (Jest, TypeScript)', jest, Object.values(DIRECTION_PATTERNS)))
+    // A tester's own rules: a tester's tool and no developer's direction
+    assert.ok(
+        titleInStack(
+            'Senior Automation QA Engineer (Playwright, TypeScript)',
+            qa.slice(-1),
+            Object.values(DIRECTION_PATTERNS),
+        ),
+    )
     assert.ok(!titleInStack('Senior Frontend Engineer', RULES), 'no direction rule, no tech in the title')
 })
 

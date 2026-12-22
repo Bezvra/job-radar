@@ -16,7 +16,8 @@ export const CATEGORY_LABELS: Record<TechCategory, string> = {
     mobile: 'Mobile',
     devops: 'DevOps / Cloud',
     data: 'Data / ML',
-    qa: 'QA',
+    // Testing tools, not a tester's role: a developer writes Jest tests too
+    qa: 'Testing',
 }
 
 const t = (id: string, name: string, category: TechCategory, pattern: string, cvPattern?: string): Tech => ({
